@@ -1,0 +1,35 @@
+{
+  "name": "alta-decants",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,web -c yellow,cyan \"npm run dev -w @alta/api\" \"npm run dev -w @alta/web\"",
+    "build": "npm run build -w @alta/shared && npm run build -w @alta/api && npm run build -w @alta/web",
+    "typecheck": "npm run typecheck -w @alta/shared && npm run typecheck -w @alta/api && npm run typecheck -w @alta/web",
+    "test": "npm run test -w @alta/shared && npm run test -w @alta/api",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "db:push": "supabase db push",
+    "seed:dev": "tsx scripts/seed-dev.ts",
+    "bootstrap:admin": "npm run bootstrap:admin -w @alta/api --",
+    "dev:stack": "tsx apps/api/scripts/local-stack.ts"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "supabase": "^2.122.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  },
+  "overrides": {
+    "vite": "^7.0.0"
+  }
+}

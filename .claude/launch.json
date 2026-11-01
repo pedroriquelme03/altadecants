@@ -1,0 +1,8 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "local-stack", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev:stack"], "port": 54321 },
+    { "name": "api", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "-w", "@alta/api"], "port": 3001 },
+    { "name": "web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "-w", "@alta/web"], "port": 5173 }
+  ]
+}

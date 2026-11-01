@@ -1,0 +1,134 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Paleta Alta Decants: ônix, carvão, bruma, ouro, champanhe, marfim */
+:root {
+  --radius: 0.25rem;
+  --background: #0a0908;
+  --foreground: #f3eee3;
+  --card: #14120f;
+  --card-foreground: #f3eee3;
+  --popover: #171410;
+  --popover-foreground: #f3eee3;
+  --primary: #c9a24a;
+  --primary-foreground: #0a0908;
+  --secondary: #1f1b16;
+  --secondary-foreground: #f3eee3;
+  --muted: #1b1814;
+  --muted-foreground: #a3998a;
+  --accent: #241f17;
+  --accent-foreground: #e8d9b0;
+  --destructive: #c8553d;
+  --destructive-foreground: #f3eee3;
+  --border: #2a261f;
+  --input: #38322a;
+  --ring: #c9a24a;
+  --success: #6fa56f;
+  --warning: #d6a13a;
+  --gold-light: #e8d9b0;
+  --sidebar: #0f0d0b;
+  --chart-1: #c9a24a;
+  --chart-2: #e8d9b0;
+  --chart-3: #8c7233;
+  --chart-4: #a3998a;
+  --chart-5: #6fa56f;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-gold-light: var(--gold-light);
+  --color-sidebar: var(--sidebar);
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: var(--radius);
+  --radius-xl: 6px;
+  --font-display: "Italiana", "Times New Roman", serif;
+  --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, monospace;
+  --motion-fast: 150ms;
+  --motion-slow: 500ms;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "ss01";
+  }
+  ::selection {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .display {
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    line-height: 1.02;
+  }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--primary);
+  }
+  .tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+  /* Régua de ml: traços gerados por gradiente, como a graduação de uma proveta */
+  .ml-ticks {
+    background-image:
+      repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px 20%),
+      repeating-linear-gradient(to bottom, color-mix(in srgb, var(--border) 65%, transparent) 0 1px, transparent 1px 4%);
+    background-size: 14px 100%, 7px 100%;
+    background-repeat: no-repeat;
+    background-position: left top, left top;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

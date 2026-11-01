@@ -1,0 +1,49 @@
+# Produção em VPS. O banco e a autenticação ficam no Supabase (nuvem ou auto-hospedado).
+# Uso: docker compose --env-file .env.production up -d --build
+services:
+  api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.api
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      HOST: 0.0.0.0
+    logging:
+      driver: json-file
+      options: { max-size: 20m, max-file: "5" }
+    networks: [alta]
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.web
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}
+        VITE_API_URL: ${VITE_API_URL:-}
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN}
+      SUPABASE_ORIGIN: ${VITE_SUPABASE_URL}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options: { max-size: 20m, max-file: "5" }
+    networks: [alta]
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  alta:
