@@ -1,4 +1,4 @@
-import { BarChart3, Boxes, ClipboardList, Gem, LayoutDashboard, Mail, ScrollText, Settings, ShieldAlert, Truck, Upload, Users } from 'lucide-react';
+import { BarChart3, BookOpen, Boxes, ClipboardList, Gem, LayoutDashboard, Mail, ScrollText, Settings, ShieldAlert, Truck, Upload, Users } from 'lucide-react';
 import { lazy, type ReactNode, Suspense } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { EmptyState, LoadingState } from '@/components/common';
@@ -55,6 +55,7 @@ const system = () => import('@/pages/admin/system');
 const EmailLogPage = pick(system, 'EmailLogPage');
 const AuditPage = pick(system, 'AuditPage');
 const SettingsPage = pick(system, 'SettingsPage');
+const GuidePage = pick(() => import('@/pages/guide'), 'GuidePage');
 
 /** Controle de navegação; a proteção real dos dados está no RLS e nas funções do banco. */
 function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
@@ -95,6 +96,7 @@ function NotFound() {
 function OperationsLayout() {
   const items: PanelNavItem[] = [
     { to: '/operacao', end: true, label: 'Pedidos', icon: ClipboardList },
+    { to: '/operacao/como-usar', label: 'Como usar', icon: BookOpen },
   ];
   return <PanelLayout title="Setor de Envios" items={items} />;
 }
@@ -104,6 +106,7 @@ function AdminLayout() {
   const data = overview.data;
   const items: PanelNavItem[] = [
     { to: '/admin', end: true, label: 'Visão geral', icon: LayoutDashboard },
+    { to: '/admin/como-usar', label: 'Como usar', icon: BookOpen },
     { to: '/admin/clientes', label: 'Clientes', icon: Users, badge: data?.customers_pending },
     { to: '/admin/estoque', label: 'Estoque', icon: Boxes },
     { to: '/admin/pedidos', label: 'Pedidos', icon: Truck },
@@ -148,11 +151,13 @@ export default function App() {
             <Route path="envios/:id" element={<OrderDetailPage />} />
             <Route path="dados" element={<MyDataPage />} />
             <Route path="notificacoes" element={<NotificationsPage />} />
+            <Route path="como-usar" element={<GuidePage audience="customer" />} />
           </Route>
 
           <Route path="operacao" element={<RequireRole roles={['operator', 'admin']}><OperationsLayout /></RequireRole>}>
             <Route index element={<OrdersListPage base="/operacao/pedidos" title="Pedidos" description="Fila ordenada por prioridade e antiguidade. Pedidos pagos e em atraso aparecem primeiro." />} />
             <Route path="pedidos/:id" element={<OrderWorkbenchPage base="/operacao" />} />
+            <Route path="como-usar" element={<GuidePage audience="operator" />} />
           </Route>
 
           <Route path="admin" element={<RequireRole roles={['admin']}><AdminLayout /></RequireRole>}>
@@ -170,6 +175,7 @@ export default function App() {
             <Route path="notificacoes" element={<EmailLogPage />} />
             <Route path="auditoria" element={<AuditPage />} />
             <Route path="configuracoes" element={<SettingsPage />} />
+            <Route path="como-usar" element={<GuidePage audience="admin" />} />
           </Route>
         </Routes>
       </Suspense>

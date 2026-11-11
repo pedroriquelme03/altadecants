@@ -1,0 +1,225 @@
+import { Link } from 'react-router-dom';
+import { PageHeader, Panel, SoftBadge } from '@/components/common';
+import { Button } from '@/components/ui/button';
+
+type Audience = 'admin' | 'operator' | 'customer';
+type Who = 'cliente' | 'administracao' | 'envios' | 'fora';
+
+const WHO_LABEL: Record<Who, string> = {
+  cliente: 'Cliente',
+  administracao: 'Administração',
+  envios: 'Setor de Envios',
+  fora: 'Fora do site',
+};
+
+interface Step {
+  who: Who;
+  text: string;
+  href?: Partial<Record<Audience, string>>;
+  linkLabel?: string;
+}
+
+interface Chapter {
+  title: string;
+  steps: Step[];
+}
+
+const CHAPTERS: Chapter[] = [
+  {
+    title: 'Cadastro da conta',
+    steps: [
+      {
+        who: 'cliente',
+        text: 'Em Criar minha conta, preenche nome completo, CPF, e-mail, WhatsApp, senha e endereço, e aceita os termos. A senha precisa de pelo menos 8 caracteres, com letra e número.',
+      },
+      {
+        who: 'cliente',
+        text: 'Abre o e-mail e confirma o endereço. Enquanto o e-mail não estiver confirmado, a situação fica em Aguardando e-mail e a aprovação não aparece.',
+      },
+      {
+        who: 'administracao',
+        text: 'Em Clientes, filtra Aguardando aprovação, abre a pessoa e clica em Aprovar cadastro. Se o nome já existir na planilha importada, usa Aprovar e vincular para juntar o registro à conta. Correção solicitada devolve o cadastro para ajuste. Recusar cadastro encerra o acesso.',
+        href: { admin: '/admin/clientes?status=pending_approval' },
+        linkLabel: 'Abrir clientes',
+      },
+      {
+        who: 'cliente',
+        text: 'Com a conta aprovada, entra no portal com CPF e senha. A equipe entra com e-mail e senha.',
+      },
+    ],
+  },
+  {
+    title: 'Registro dos perfumes fracionados',
+    steps: [
+      {
+        who: 'fora',
+        text: 'Os colaboradores precificam os itens nos grupos com os compradores. Essa conversa não passa pelo site.',
+      },
+      {
+        who: 'administracao',
+        text: 'Quando o perfume é vendido, a Natália lança na planilha. Em Importar planilha, escolhe a aba de Vendas e associa Perfume, Valor total pago, Status de pagamento e Status de produção. A pré-visualização mostra o que entra. Confirmar grava os decants no estoque do cliente. Uma planilha nova não substitui item que o sistema já reservou ou movimentou.',
+        href: { admin: '/admin/importar' },
+        linkLabel: 'Importar planilha',
+      },
+      {
+        who: 'administracao',
+        text: 'Um decant avulso entra em Estoque, no botão Adicionar item: cliente, perfume, marca, volume, quantidade, valor pago, pagamento e produção. O motivo fica no histórico do item.',
+        href: { admin: '/admin/estoque' },
+        linkLabel: 'Abrir estoque',
+      },
+      {
+        who: 'administracao',
+        text: 'O cliente só consegue pedir envio de item com pagamento Pago e produção Estoque. Para decantar e Para adesivar continuam no saldo, mas ainda não são selecionáveis. Enviado e Entregue são o resultado da postagem.',
+      },
+    ],
+  },
+  {
+    title: 'Pedido do cliente',
+    steps: [
+      {
+        who: 'cliente',
+        text: 'Em Meu estoque, marca os decants que quer receber e clica em Solicitar envio. O que ficar de fora continua no saldo. Os itens marcados saem da lista de disponíveis e ficam reservados nesse pedido.',
+        href: { customer: '/portal' },
+        linkLabel: 'Meu estoque',
+      },
+    ],
+  },
+  {
+    title: 'A equipe mostra os itens',
+    steps: [
+      {
+        who: 'envios',
+        text: 'Em Pedidos, abre a solicitação e clica em Mostrar itens e status. O cliente recebe a lista com o estado de cada perfume: pronto para envio, em separação para decantar, em separação para adesivar, enviado, entregue ou indisponível.',
+        href: { admin: '/admin/pedidos', operator: '/operacao' },
+        linkLabel: 'Abrir pedidos',
+      },
+      {
+        who: 'cliente',
+        text: 'Em Meus envios, abre o pedido, confere a lista e clica em Confirmo o envio destes itens.',
+        href: { customer: '/portal/envios' },
+        linkLabel: 'Meus envios',
+      },
+    ],
+  },
+  {
+    title: 'Regras e dados da remessa',
+    steps: [
+      {
+        who: 'cliente',
+        text: 'Lê as regras: a Alta Decants custeia 30% do frete e o prazo de 48 horas para pagar só começa depois da aprovação do valor. Se os produtos passam de R$ 1.000, aparece o aviso de cobertura da caixa. Confirma com Continuar, ou volta ao estoque para dividir em mais de um envio.',
+      },
+      {
+        who: 'cliente',
+        text: 'Informa destinatário, CEP, rua, número, bairro, cidade e UF e clica em Enviar dados do envio. Se houver uma troca de endereço em análise, os dados ficam bloqueados até a administração decidir.',
+        href: { customer: '/portal/dados' },
+        linkLabel: 'Meus dados',
+      },
+    ],
+  },
+  {
+    title: 'Frete na SuperFrete',
+    steps: [
+      {
+        who: 'envios',
+        text: 'Com os dados recebidos, clica em Iniciar separação. Registra o peso em gramas e as medidas da caixa. Informa o serviço e o valor cotados na SuperFrete e clica em Enviar frete para aprovação. O sistema calcula a parte da empresa e a parte do cliente. O pagamento ainda não abre.',
+        href: { admin: '/admin/pedidos', operator: '/operacao' },
+        linkLabel: 'Abrir pedidos',
+      },
+      {
+        who: 'cliente',
+        text: 'No pedido, confere peso, medidas e valor e clica em Aprovar frete. A partir daí o pagamento fica disponível por 48 horas.',
+        href: { customer: '/portal/envios' },
+        linkLabel: 'Meus envios',
+      },
+      {
+        who: 'envios',
+        text: 'No mesmo pedido, Exportar linha da planilha baixa o CSV com cliente, itens, endereço, peso, medidas, frete e, depois, o rastreio, para lançar na planilha.',
+      },
+    ],
+  },
+  {
+    title: 'Pagamento, Correios e baixa do estoque',
+    steps: [
+      {
+        who: 'cliente',
+        text: 'Clica em Pagar com Pix ou cartão. Sem pagamento confirmado no prazo, a solicitação é cancelada e os itens voltam ao estoque. Valor divergente ou pagamento atrasado vai para análise da administração, sem dar baixa.',
+        href: { customer: '/portal/envios' },
+        linkLabel: 'Meus envios',
+      },
+      {
+        who: 'envios',
+        text: 'Com o pagamento confirmado, clica em Registrar etiqueta, emite a etiqueta na SuperFrete e leva a caixa aos Correios.',
+        href: { admin: '/admin/pedidos', operator: '/operacao' },
+        linkLabel: 'Abrir pedidos',
+      },
+      {
+        who: 'envios',
+        text: 'Depois de postar, clica em Registrar postagem e informa o código de rastreio. Nesse momento o estoque recebe baixa: a produção do item passa a Enviado, e o cliente recebe o código.',
+      },
+      {
+        who: 'envios',
+        text: 'Quando a entrega estiver confirmada, clica em Marcar como entregue. O item passa a Entregue.',
+      },
+    ],
+  },
+  {
+    title: 'Exceções da administração',
+    steps: [
+      {
+        who: 'administracao',
+        text: 'Em Exceções ficam a troca de endereço, o cancelamento pedido pelo cliente e o pagamento em análise. Endereço em análise segura a etiqueta até a decisão. Cancelamento aprovado devolve os itens ao saldo. Cancelamento com retenção deixa o item indisponível até uma liberação manual.',
+        href: { admin: '/admin/excecoes' },
+        linkLabel: 'Abrir exceções',
+      },
+    ],
+  },
+];
+
+function isYours(audience: Audience, who: Who) {
+  if (audience === 'customer') return who === 'cliente';
+  if (audience === 'operator') return who === 'envios';
+  return who === 'administracao' || who === 'envios';
+}
+
+export function GuidePage({ audience }: { audience: Audience }) {
+  const description =
+    audience === 'customer'
+      ? 'Do cadastro ao rastreio: o que você faz no portal e o que a equipe faz em seguida.'
+      : 'Do cadastro à baixa do estoque, na ordem em que o sistema executa cada etapa.';
+
+  return (
+    <div>
+      <PageHeader eyebrow="Passo a passo" title="Como usar" description={description} />
+      <ol className="space-y-6">
+        {CHAPTERS.map((chapter, chapterIndex) => (
+          <li key={chapter.title}>
+            <Panel title={`${chapterIndex + 1}. ${chapter.title}`}>
+              <ol className="space-y-5">
+                {chapter.steps.map((step, stepIndex) => {
+                  const href = step.href?.[audience];
+                  return (
+                    <li key={step.text} className="flex gap-3">
+                      <span className="tabular mt-0.5 flex size-6 shrink-0 items-center justify-center border text-xs text-muted-foreground">{stepIndex + 1}</span>
+                      <div className="min-w-0">
+                        <div className="mb-1 flex flex-wrap items-center gap-2">
+                          <SoftBadge tone={isYours(audience, step.who) ? 'ok' : undefined}>{WHO_LABEL[step.who]}</SoftBadge>
+                          {isYours(audience, step.who) && <span className="text-xs text-muted-foreground">Sua etapa</span>}
+                        </div>
+                        <p className="text-sm">{step.text}</p>
+                        {href && (
+                          <Button asChild variant="link" className="mt-1 h-auto px-0 text-sm">
+                            <Link to={href}>{step.linkLabel}</Link>
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </Panel>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}

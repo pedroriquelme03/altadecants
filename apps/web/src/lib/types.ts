@@ -82,6 +82,11 @@ export interface OrderRow {
   prep_due_at: string | null;
   post_due_at: string | null;
   operational_notes: string | null;
+  items_presented_at: string | null;
+  items_confirmed_at: string | null;
+  rules_accepted_at: string | null;
+  shipping_data_confirmed_at: string | null;
+  freight_approved_at: string | null;
   customer_name: string;
   customer_email: string | null;
   customer_phone: string | null;
