@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { PageHeader, Panel, SoftBadge } from '@/components/common';
 import { Button } from '@/components/ui/button';
+import { ADMIN_MENU } from '@/lib/admin-menu';
 
 type Audience = 'admin' | 'operator' | 'customer';
 type Who = 'cliente' | 'administracao' | 'envios' | 'fora';
@@ -67,13 +68,13 @@ const CHAPTERS: Chapter[] = [
       },
       {
         who: 'administracao',
-        text: 'As outras abas da planilha também ficam no sistema, em Controles: Envios, Compras, Frete, Programação Nicho, Caixa TRW, Caixa C6, Fluxo de caixa, Strikes, Créditos, Descontos e Ponto. Cada uma tem os mesmos campos e os totais da aba original.',
-        href: { admin: '/admin/controles' },
-        linkLabel: 'Abrir controles',
+        text: 'As outras abas da planilha também ficam no sistema, cada uma com sua tela no menu lateral: em Operação (Envios, Compras, Frete e Programação Nicho), em Financeiro (Caixa TRW, Caixa C6 e Fluxo de caixa) e em Extras (Strikes, Créditos, Descontos e Ponto). Cada tela tem os mesmos campos e os totais da aba original, e o botão Novo registro para lançar.',
+        href: { admin: '/admin/controles/envios' },
+        linkLabel: 'Abrir Envios',
       },
       {
         who: 'administracao',
-        text: 'Importar planilha continua disponível só para trazer o histórico antigo de uma vez. Uma importação não substitui item que o sistema já reservou ou movimentou.',
+        text: 'Importar planilha fica só para trazer o histórico antigo, uma vez, nesta ordem: aba CLIENTES (Cadastro de clientes, com endereço), aba VENDAS (Vendas / estoque dos clientes) e, por último, Controles: demais abas da planilha (preenche de uma vez as telas de Operação, Financeiro e Extras). Reimportar não duplica nada, e a planilha nunca sobrescreve pagamento, situação ou valor de item que o sistema já reservou ou movimentou.',
         href: { admin: '/admin/importar' },
         linkLabel: 'Importar planilha',
       },
@@ -201,9 +202,42 @@ export function GuidePage({ audience }: { audience: Audience }) {
     <div>
       <PageHeader eyebrow="Passo a passo" title="Como usar" description={description} />
       <ol className="space-y-6">
+        {audience === 'admin' && (
+          <li>
+            <Panel title="1. Menu do painel: onde fica cada tela">
+              <p className="mb-5 text-sm text-muted-foreground">
+                O menu lateral segue esta ordem, de cima para baixo. Os grupos podem ser recolhidos clicando no título; o grupo da tela aberta fica sempre aberto.
+              </p>
+              <ol className="space-y-6">
+                {ADMIN_MENU.map((section, sectionIndex) => (
+                  <li key={section.title ?? 'topo'}>
+                    <h3 className="eyebrow mb-1">{section.title ?? 'Topo do menu'}</h3>
+                    <p className="mb-3 text-sm text-muted-foreground">{section.description}</p>
+                    <ol className="space-y-2.5">
+                      {section.items.map((item, itemIndex) => (
+                        <li key={item.to} className="flex gap-3">
+                          <span className="tabular mt-0.5 flex h-6 min-w-9 shrink-0 items-center justify-center border px-1 text-xs text-muted-foreground">
+                            {sectionIndex + 1}.{itemIndex + 1}
+                          </span>
+                          <item.icon className="mt-1 size-4 shrink-0 text-primary" aria-hidden />
+                          <p className="min-w-0 text-sm">
+                            <Link to={item.to} className="font-medium underline-offset-4 hover:underline">
+                              {item.label}
+                            </Link>
+                            <span className="text-muted-foreground"> — {item.description}</span>
+                          </p>
+                        </li>
+                      ))}
+                    </ol>
+                  </li>
+                ))}
+              </ol>
+            </Panel>
+          </li>
+        )}
         {CHAPTERS.map((chapter, chapterIndex) => (
           <li key={chapter.title}>
-            <Panel title={`${chapterIndex + 1}. ${chapter.title}`}>
+            <Panel title={`${chapterIndex + (audience === 'admin' ? 2 : 1)}. ${chapter.title}`}>
               <ol className="space-y-5">
                 {chapter.steps.map((step, stepIndex) => {
                   const href = step.href?.[audience];

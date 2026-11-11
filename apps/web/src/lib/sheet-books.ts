@@ -283,7 +283,8 @@ export const BOOKS: Book[] = [
     dateKey: 'data',
     searchKeys: ['pessoa'],
     fields: [
-      { key: 'data', label: 'Data', type: 'date', required: true },
+      { key: 'data', label: 'Data', type: 'date' },
+      { key: 'dia', label: 'Dia', type: 'select', options: WEEKDAYS, hint: 'Se ficar vazio, sai da data', hideInTable: true },
       { key: 'pessoa', label: 'Pessoa', type: 'text', hint: 'Opcional: quem registrou o ponto' },
       { key: 'entrada_m', label: 'Entrada (M)', type: 'time' },
       { key: 'saida_m', label: 'Saída (M)', type: 'time' },
@@ -293,7 +294,7 @@ export const BOOKS: Book[] = [
       { key: 'saida_n', label: 'Saída (N)', type: 'time' },
     ],
     computed: [
-      { key: 'dia', label: 'Dia', format: 'text', value: (r) => (typeof r.data === 'string' && r.data ? WEEKDAYS[new Date(`${r.data}T12:00:00`).getDay()]! : null) },
+      { key: 'dia_semana', label: 'Dia', format: 'text', value: (r) => (typeof r.dia === 'string' && r.dia ? r.dia : typeof r.data === 'string' && r.data ? WEEKDAYS[new Date(`${r.data}T12:00:00`).getDay()]! : null) },
       { key: 'total', label: 'Total de horas', format: 'hours', value: pointMinutes },
     ],
     summary: (rows) => [

@@ -227,6 +227,13 @@ export const IMPORT_FIELDS = {
     cpf: { label: 'CPF', required: false },
     email: { label: 'E-mail', required: false },
     phone: { label: 'Telefone / WhatsApp', required: false },
+    cep: { label: 'CEP', required: false },
+    street: { label: 'Endereço (rua)', required: false },
+    number: { label: 'Número', required: false },
+    complement: { label: 'Complemento', required: false },
+    neighborhood: { label: 'Bairro', required: false },
+    city: { label: 'Cidade', required: false },
+    state: { label: 'Estado (UF ou nome)', required: false },
   },
   sales: {
     customer_name: { label: 'Nome do cliente', required: false },
@@ -240,8 +247,15 @@ export const IMPORT_FIELDS = {
     amount_paid: { label: 'Valor total pago', required: true },
     payment_status: { label: 'Status de pagamento', required: true },
     production_status: { label: 'Status de produção', required: true },
+    perfume_type: { label: 'Tipo (Árabe, Nicho, Designer, Nacional)', required: false },
+    apc: { label: 'APC', required: false },
+    shipping_cost: { label: 'Custo (frete)', required: false },
+    cost_per_ml: { label: 'R$/ml de custo', required: false },
+    notes: { label: 'Obs', required: false },
     external_ref: { label: 'Identificador da venda', required: false },
   },
+  /** Abas de controle da planilha Alta Decants: lidas por nome, sem correspondência de colunas. */
+  controls: {},
 } as const;
 export type ImportKind = keyof typeof IMPORT_FIELDS;
 
@@ -251,7 +265,7 @@ export const STOCK_PRODUCTION_VALUES = ['to_decant', 'to_label', 'stock', 'shipp
 export type StockProductionStatus = (typeof STOCK_PRODUCTION_VALUES)[number];
 
 export const importConfigSchema = z.object({
-  kind: z.enum(['customers', 'sales']),
+  kind: z.enum(['customers', 'sales', 'controls']),
   sheet: z.string().min(1),
   mapping: z.record(z.string(), z.string()),
   value_maps: z
@@ -285,15 +299,27 @@ const HEADER_SYNONYMS: Record<string, string[]> = {
   customer_cpf: ['cpf', 'cpf do cliente', 'documento'],
   email: ['email', 'e mail'],
   phone: ['telefone', 'whatsapp', 'celular', 'contato', 'fone'],
-  sale_date: ['data', 'data da venda', 'data venda'],
+  sale_date: ['data', 'data da venda', 'data venda', 'coluna 1'],
   product_name: ['perfume', 'produto', 'fragrancia', 'item'],
   brand_name: ['marca'],
   volume_ml: ['volume', 'ml', 'volume ml'],
   quantity: ['quantidade', 'qtd', 'qtde'],
-  price_per_ml: ['valor por ml', 'valor ml', 'preco ml', 'preco por ml'],
+  price_per_ml: ['valor por ml', 'valor ml', 'preco ml', 'preco por ml', 'r ml'],
   amount_paid: ['valor total', 'total', 'valor pago', 'valor'],
   payment_status: ['pagamento', 'status pagamento', 'status de pagamento'],
-  production_status: ['status', 'producao', 'status producao', 'status de producao'],
+  production_status: ['status', 'producao', 'status producao', 'status de producao', 'situacao', 'entrega'],
+  perfume_type: ['tipo', 'categoria'],
+  apc: ['apc'],
+  shipping_cost: ['custo', 'frete', 'custo frete'],
+  cost_per_ml: ['r ml 2', 'custo por ml', 'custo ml'],
+  notes: ['obs', 'observacao', 'observacoes'],
+  cep: ['cep'],
+  street: ['endereco', 'rua', 'logradouro'],
+  number: ['numero', 'n', 'num'],
+  complement: ['complemento'],
+  neighborhood: ['bairro'],
+  city: ['cidade', 'municipio'],
+  state: ['estado', 'uf'],
   external_ref: ['id', 'id venda', 'codigo', 'pedido'],
 };
 

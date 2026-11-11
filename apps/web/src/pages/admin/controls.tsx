@@ -2,7 +2,7 @@ import { formatDate } from '@alta/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Pencil, Plus, Target } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Navigate, NavLink, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ActionDialog, EmptyState, Field, NativeSelect, PageHeader, QueryState, StatCard, SubmitButton, TextField } from '@/components/common';
 import { Button } from '@/components/ui/button';
@@ -75,33 +75,6 @@ export function ControlsPage() {
   return <BookView key={book.id} book={book} />;
 }
 
-function BookTabs({ active }: { active: string }) {
-  return (
-    <nav aria-label="Abas da planilha" className="mb-6 space-y-3">
-      {BOOK_GROUPS.map((group) => (
-        <div key={group.label} className="flex flex-wrap items-center gap-1.5">
-          <span className="eyebrow mr-2 w-24 shrink-0">{group.label}</span>
-          {group.ids.map((id) => {
-            const b = bookById(id)!;
-            return (
-              <NavLink
-                key={id}
-                to={`/admin/controles/${id}`}
-                className={cn(
-                  'rounded-md border px-3 py-1.5 text-sm transition-colors',
-                  id === active ? 'border-primary bg-accent text-gold-light' : 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground',
-                )}
-              >
-                {b.title}
-              </NavLink>
-            );
-          })}
-        </div>
-      ))}
-    </nav>
-  );
-}
-
 function BookView({ book }: { book: Book }) {
   const [params, setParams] = useSearchParams();
   const search = params.get('busca') ?? '';
@@ -154,7 +127,7 @@ function BookView({ book }: { book: Book }) {
   return (
     <div>
       <PageHeader
-        eyebrow="Controles"
+        eyebrow={BOOK_GROUPS.find((g) => g.ids.includes(book.id))?.label ?? 'Controles'}
         title={book.title}
         description={
           <>
@@ -170,7 +143,6 @@ function BookView({ book }: { book: Book }) {
           </div>
         }
       />
-      <BookTabs active={book.id} />
 
       {summary.length > 0 && (
         <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

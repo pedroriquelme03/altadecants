@@ -1,8 +1,9 @@
-import { BarChart3, BookOpen, Boxes, ClipboardList, FileSpreadsheet, Gem, LayoutDashboard, Mail, ScrollText, Settings, ShieldAlert, ShoppingBag, Truck, Upload, Users } from 'lucide-react';
+import { BookOpen, ClipboardList } from 'lucide-react';
 import { lazy, type ReactNode, Suspense } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { EmptyState, LoadingState } from '@/components/common';
 import { type PanelNavItem, PanelLayout, PublicLayout } from '@/components/layouts';
+import { ADMIN_MENU } from '@/lib/admin-menu';
 import { Button } from '@/components/ui/button';
 import { homeFor, useAuth } from '@/lib/auth';
 import type { Role } from '@/lib/types';
@@ -106,22 +107,13 @@ function OperationsLayout() {
 function AdminLayout() {
   const overview = useOverview();
   const data = overview.data;
-  const items: PanelNavItem[] = [
-    { to: '/admin', end: true, label: 'Visão geral', icon: LayoutDashboard },
-    { to: '/admin/como-usar', label: 'Como usar', icon: BookOpen },
-    { to: '/admin/clientes', label: 'Clientes', icon: Users, badge: data?.customers_pending },
-    { to: '/admin/vendas', label: 'Vendas', icon: ShoppingBag },
-    { to: '/admin/estoque', label: 'Estoque', icon: Boxes },
-    { to: '/admin/pedidos', label: 'Pedidos', icon: Truck },
-    { to: '/admin/excecoes', label: 'Exceções', icon: ShieldAlert, badge: data ? data.address_requests_pending + data.cancellations_pending + data.payment_reviews_open : 0 },
-    { to: '/admin/financeiro', label: 'Financeiro', icon: BarChart3 },
-    { to: '/admin/controles', label: 'Controles', icon: FileSpreadsheet },
-    { to: '/admin/catalogo', label: 'Catálogo', icon: Gem },
-    { to: '/admin/importar', label: 'Importar planilha', icon: Upload },
-    { to: '/admin/notificacoes', label: 'E-mails', icon: Mail },
-    { to: '/admin/auditoria', label: 'Auditoria', icon: ScrollText },
-    { to: '/admin/configuracoes', label: 'Configurações', icon: Settings },
-  ];
+  const badges = {
+    customers: data?.customers_pending,
+    exceptions: data ? data.address_requests_pending + data.cancellations_pending + data.payment_reviews_open : 0,
+  };
+  const items: PanelNavItem[] = ADMIN_MENU.flatMap((section) =>
+    section.items.map((item) => ({ to: item.to, end: item.end, label: item.label, icon: item.icon, section: section.title, badge: item.badge ? badges[item.badge] : undefined })),
+  );
   return <PanelLayout title="Administração" items={items} allowThemeChoice />;
 }
 

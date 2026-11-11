@@ -27,7 +27,9 @@ const serviceKey = await signKey('service_role');
 mkdirSync(stateDir, { recursive: true });
 const dataDir = join(stateDir, 'pg');
 const fresh = !existsSync(join(dataDir, 'PG_VERSION'));
-const postgres = new EmbeddedPostgres({ databaseDir: dataDir, user: 'postgres', password: 'postgres', port: PG_PORT, persistent: true, onLog: () => {}, onError: () => {} });
+const postgres = new EmbeddedPostgres({ databaseDir: dataDir, user: 'postgres', password: 'postgres', port: PG_PORT, persistent: true, onLog: () => {}, onError: () => {},
+  // UTF-8 como no Supabase: sem isto o Windows cria o banco em WIN1252 e recusa caracteres como letras gregas.
+  initdbFlags: ['--encoding=UTF8', '--locale=C'] });
 if (fresh) await postgres.initialise();
 await postgres.start();
 

@@ -245,6 +245,14 @@
 }
 
 @layer components {
+  /* Rola normalmente (roda do mouse, toque, teclado), sem mostrar a barra. */
+  .scrollbar-hidden {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-hidden::-webkit-scrollbar {
+    display: none;
+  }
   /*
    * Temas arredondados: as caixas do sistema (border + fundo) não têm classe de raio porque o
    * Clássico é reto. Aqui elas ganham o raio do tema. Fica na camada components, então qualquer
