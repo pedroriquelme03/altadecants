@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Boxes, ClipboardList, Gem, LayoutDashboard, Mail, ScrollText, Settings, ShieldAlert, Truck, Upload, Users } from 'lucide-react';
+import { BarChart3, BookOpen, Boxes, ClipboardList, FileSpreadsheet, Gem, LayoutDashboard, Mail, ScrollText, Settings, ShieldAlert, ShoppingBag, Truck, Upload, Users } from 'lucide-react';
 import { lazy, type ReactNode, Suspense } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { EmptyState, LoadingState } from '@/components/common';
@@ -56,6 +56,8 @@ const EmailLogPage = pick(system, 'EmailLogPage');
 const AuditPage = pick(system, 'AuditPage');
 const SettingsPage = pick(system, 'SettingsPage');
 const GuidePage = pick(() => import('@/pages/guide'), 'GuidePage');
+const SalesPage = pick(() => import('@/pages/admin/sales'), 'SalesPage');
+const ControlsPage = pick(() => import('@/pages/admin/controls'), 'ControlsPage');
 
 /** Controle de navegação; a proteção real dos dados está no RLS e nas funções do banco. */
 function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
@@ -108,10 +110,12 @@ function AdminLayout() {
     { to: '/admin', end: true, label: 'Visão geral', icon: LayoutDashboard },
     { to: '/admin/como-usar', label: 'Como usar', icon: BookOpen },
     { to: '/admin/clientes', label: 'Clientes', icon: Users, badge: data?.customers_pending },
+    { to: '/admin/vendas', label: 'Vendas', icon: ShoppingBag },
     { to: '/admin/estoque', label: 'Estoque', icon: Boxes },
     { to: '/admin/pedidos', label: 'Pedidos', icon: Truck },
     { to: '/admin/excecoes', label: 'Exceções', icon: ShieldAlert, badge: data ? data.address_requests_pending + data.cancellations_pending + data.payment_reviews_open : 0 },
     { to: '/admin/financeiro', label: 'Financeiro', icon: BarChart3 },
+    { to: '/admin/controles', label: 'Controles', icon: FileSpreadsheet },
     { to: '/admin/catalogo', label: 'Catálogo', icon: Gem },
     { to: '/admin/importar', label: 'Importar planilha', icon: Upload },
     { to: '/admin/notificacoes', label: 'E-mails', icon: Mail },
@@ -164,7 +168,10 @@ export default function App() {
             <Route index element={<OverviewPage />} />
             <Route path="clientes" element={<CustomersPage />} />
             <Route path="clientes/:id" element={<CustomerDetailPage />} />
+            <Route path="vendas" element={<SalesPage />} />
             <Route path="estoque" element={<StockAdminPage />} />
+            <Route path="controles" element={<ControlsPage />} />
+            <Route path="controles/:book" element={<ControlsPage />} />
             <Route path="pedidos" element={<OrdersListPage base="/admin/pedidos" title="Pedidos" description="Todos os envios, com filtros, detalhes e histórico de ações." />} />
             <Route path="pedidos/:id" element={<OrderWorkbenchPage base="/admin/pedidos" />} />
             <Route path="excecoes" element={<ExceptionsPage />} />

@@ -117,6 +117,9 @@ export const CUSTOMER_STATUS_LABEL: Record<string, string> = {
 export const STOCK_PAYMENT_LABEL: Record<string, string> = {
   paid: 'Pago',
   pending: 'Pendente',
+  charged: 'Cobrado',
+  partner: 'Sócio',
+  house_stock: 'Estoque (da casa)',
   cancelled: 'Cancelado',
 };
 
@@ -126,7 +129,18 @@ export const STOCK_PRODUCTION_LABEL: Record<string, string> = {
   stock: 'Estoque',
   shipped: 'Enviado',
   delivered: 'Entregue',
+  to_buy: 'A comprar',
+  customs: 'Receita Federal',
+  stolen: 'Furto',
   unavailable: 'Indisponível',
+};
+
+/** TIPO da planilha de vendas e de compras. */
+export const PERFUME_TYPE_LABEL: Record<string, string> = {
+  arabe: 'Árabe',
+  nicho: 'Nicho',
+  designer: 'Designer',
+  nacional: 'Nacional',
 };
 
 export const CHARGE_STATUS_LABEL: Record<string, string> = {
@@ -231,14 +245,19 @@ export const IMPORT_FIELDS = {
 } as const;
 export type ImportKind = keyof typeof IMPORT_FIELDS;
 
+export const STOCK_PAYMENT_VALUES = ['paid', 'pending', 'charged', 'partner', 'house_stock', 'cancelled'] as const;
+export type StockPaymentStatus = (typeof STOCK_PAYMENT_VALUES)[number];
+export const STOCK_PRODUCTION_VALUES = ['to_decant', 'to_label', 'stock', 'shipped', 'delivered', 'to_buy', 'customs', 'stolen', 'unavailable'] as const;
+export type StockProductionStatus = (typeof STOCK_PRODUCTION_VALUES)[number];
+
 export const importConfigSchema = z.object({
   kind: z.enum(['customers', 'sales']),
   sheet: z.string().min(1),
   mapping: z.record(z.string(), z.string()),
   value_maps: z
     .object({
-      payment_status: z.record(z.string(), z.enum(['paid', 'pending', 'cancelled'])).default({}),
-      production_status: z.record(z.string(), z.enum(['to_decant', 'to_label', 'stock', 'shipped', 'delivered', 'unavailable'])).default({}),
+      payment_status: z.record(z.string(), z.enum(STOCK_PAYMENT_VALUES)).default({}),
+      production_status: z.record(z.string(), z.enum(STOCK_PRODUCTION_VALUES)).default({}),
     })
     .default({ payment_status: {}, production_status: {} }),
   options: z
@@ -295,8 +314,12 @@ export function suggestMapping(kind: ImportKind, headers: string[]): Record<stri
   return mapping;
 }
 
-export const DEFAULT_PAYMENT_VALUES: Record<string, 'paid' | 'pending' | 'cancelled'> = {
+export const DEFAULT_PAYMENT_VALUES: Record<string, StockPaymentStatus> = {
   pago: 'paid',
+  'pgto efetivo': 'paid',
+  cobrado: 'charged',
+  socio: 'partner',
+  'estoque': 'house_stock',
   paga: 'paid',
   quitado: 'paid',
   pendente: 'pending',
@@ -307,7 +330,12 @@ export const DEFAULT_PAYMENT_VALUES: Record<string, 'paid' | 'pending' | 'cancel
   estornado: 'cancelled',
 };
 
-export const DEFAULT_PRODUCTION_VALUES: Record<string, 'to_decant' | 'to_label' | 'stock' | 'shipped' | 'delivered' | 'unavailable'> = {
+export const DEFAULT_PRODUCTION_VALUES: Record<string, StockProductionStatus> = {
+  'a comprar': 'to_buy',
+  'receita f': 'customs',
+  'receita federal': 'customs',
+  furto: 'stolen',
+  roubado: 'stolen',
   estoque: 'stock',
   'em estoque': 'stock',
   'para decantar': 'to_decant',

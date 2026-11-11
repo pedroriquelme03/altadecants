@@ -57,15 +57,25 @@ const CHAPTERS: Chapter[] = [
       },
       {
         who: 'administracao',
-        text: 'Quando o perfume é vendido, a Natália lança na planilha. Em Importar planilha, escolhe a aba de Vendas e associa Perfume, Valor total pago, Status de pagamento e Status de produção. A pré-visualização mostra o que entra. Confirmar grava os decants no estoque do cliente. Uma planilha nova não substitui item que o sistema já reservou ou movimentou.',
-        href: { admin: '/admin/importar' },
-        linkLabel: 'Importar planilha',
+        text: 'Quando o perfume é vendido, a Natália cadastra direto no sistema, sem planilha. Em Vendas, clica em Nova venda e preenche os mesmos campos da aba VENDAS: data, cliente, perfume, tipo (Árabe, Nicho, Designer ou Nacional), APC, R$/ml, ml, custo (frete), pagamento, situação e obs. O total é calculado sozinho (R$/ml × ml + custo) e pode ser ajustado. Ao salvar, o decant já entra no estoque do cliente.',
+        href: { admin: '/admin/vendas' },
+        linkLabel: 'Abrir vendas',
       },
       {
         who: 'administracao',
-        text: 'Um decant avulso entra em Estoque, no botão Adicionar item: cliente, perfume, marca, volume, quantidade, valor pago, pagamento e produção. O motivo fica no histórico do item.',
-        href: { admin: '/admin/estoque' },
-        linkLabel: 'Abrir estoque',
+        text: 'Pagamento Cobrado pede a data da cobrança. Sócio e Estoque (da casa) ficam fora da cobrança. Situação segue a planilha: Para decantar, Para adesivar, Estoque, A comprar, Entregue, Receita Federal e Furto. O topo da página mostra o Faturamento e o A receber (Pendente + Cobrado + Estoque) do filtro escolhido.',
+      },
+      {
+        who: 'administracao',
+        text: 'As outras abas da planilha também ficam no sistema, em Controles: Envios, Compras, Frete, Programação Nicho, Caixa TRW, Caixa C6, Fluxo de caixa, Strikes, Créditos, Descontos e Ponto. Cada uma tem os mesmos campos e os totais da aba original.',
+        href: { admin: '/admin/controles' },
+        linkLabel: 'Abrir controles',
+      },
+      {
+        who: 'administracao',
+        text: 'Importar planilha continua disponível só para trazer o histórico antigo de uma vez. Uma importação não substitui item que o sistema já reservou ou movimentou.',
+        href: { admin: '/admin/importar' },
+        linkLabel: 'Importar planilha',
       },
       {
         who: 'administracao',

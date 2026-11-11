@@ -50,6 +50,12 @@ export interface StockItem {
   production_status: string;
   sale_date: string | null;
   notes: string | null;
+  price_per_ml_cents: number | null;
+  perfume_type: string | null;
+  apc: boolean;
+  shipping_cost_cents: number | null;
+  cost_per_ml_cents: number | null;
+  charged_on: string | null;
   system_managed: boolean;
   is_reserved: boolean;
   selectable: boolean;

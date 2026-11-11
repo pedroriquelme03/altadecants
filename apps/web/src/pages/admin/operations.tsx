@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useOverview } from '@/features/admin/overview';
+import { SaleDialog } from '@/features/sales/sale-dialog';
 import { must, rpc, supabase } from '@/lib/client';
 import type { Address, Customer, StockItem } from '@/lib/types';
 
@@ -70,103 +71,6 @@ export function OverviewPage() {
 // ---------------------------------------------------------------------------
 // Estoque
 // ---------------------------------------------------------------------------
-function StockEditDialog({ item, customers, open, onOpenChange, onSaved }: { item: StockItem | null; customers: Customer[]; open: boolean; onOpenChange: (open: boolean) => void; onSaved: () => Promise<unknown> }) {
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const d = new FormData(event.currentTarget);
-    setPending(true);
-    setError(null);
-    try {
-      await rpc('admin_save_stock_item', {
-        p_item: item?.id ?? null,
-        p_reason: d.get('reason'),
-        p_data: {
-          customer_id: item?.customer_id ?? d.get('customer_id'),
-          product_name: d.get('product_name'),
-          brand_name: d.get('brand_name'),
-          volume_ml: d.get('volume_ml') || null,
-          quantity: Number(d.get('quantity')) || 1,
-          amount_paid_cents: parseMoneyToCents(String(d.get('amount'))) ?? 0,
-          payment_status: d.get('payment_status'),
-          production_status: d.get('production_status'),
-          sale_date: d.get('sale_date') || null,
-          notes: d.get('notes') || null,
-        },
-      });
-      await onSaved();
-      onOpenChange(false);
-      toast.success('Item salvo. A alteração ficou registrada no histórico.');
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle className="display text-2xl">{item ? 'Editar item' : 'Adicionar item'}</DialogTitle>
-        </DialogHeader>
-        <form key={item?.id ?? 'new'} onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
-          {!item && (
-            <Field label="Cliente" id="customer_id" className="sm:col-span-2">
-              <NativeSelect id="customer_id" name="customer_id" required>
-                <option value="">Selecione</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.full_name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-          )}
-          <TextField name="product_name" label="Perfume" required defaultValue={item?.product_name} className="sm:col-span-2" />
-          <TextField name="brand_name" label="Marca" defaultValue={item?.brand_name ?? ''} />
-          <TextField name="volume_ml" label="Volume (ml)" type="number" step="0.1" min={0} defaultValue={item?.volume_ml ?? ''} />
-          <TextField name="quantity" label="Quantidade" type="number" min={1} defaultValue={item?.quantity ?? 1} />
-          <TextField name="amount" label="Valor pago (R$)" inputMode="decimal" required defaultValue={item ? (item.amount_paid_cents / 100).toFixed(2).replace('.', ',') : ''} />
-          <Field label="Pagamento" id="payment_status">
-            <NativeSelect id="payment_status" name="payment_status" defaultValue={item?.payment_status ?? 'paid'}>
-              {Object.entries(STOCK_PAYMENT_LABEL).map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field label="Produção" id="production_status">
-            <NativeSelect id="production_status" name="production_status" defaultValue={item?.production_status ?? 'stock'}>
-              {Object.entries(STOCK_PRODUCTION_LABEL).map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <TextField name="sale_date" label="Data da venda" type="date" defaultValue={item?.sale_date ?? ''} />
-          <Field label="Observações" id="notes" className="sm:col-span-2">
-            <Textarea id="notes" name="notes" defaultValue={item?.notes ?? ''} />
-          </Field>
-          <Field label="Motivo da alteração" id="reason" className="sm:col-span-2" hint="Obrigatório: fica no histórico de movimentações.">
-            <Input id="reason" name="reason" required />
-          </Field>
-          {error && <p className="text-sm text-destructive sm:col-span-2">{error}</p>}
-          <DialogFooter className="sm:col-span-2">
-            <SubmitButton type="submit" pending={pending}>
-              Salvar item
-            </SubmitButton>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 const MOVEMENT_LABEL: Record<string, string> = {
   import_created: 'Criado por importação',
   import_updated: 'Atualizado por importação',
@@ -399,7 +303,7 @@ export function StockAdminPage() {
           </div>
         )}
       </QueryState>
-      <StockEditDialog item={editing === 'new' ? null : editing} customers={customers.data ?? []} open={editing !== null} onOpenChange={(o) => !o && setEditing(null)} onSaved={refresh} />
+      <SaleDialog item={editing === 'new' ? null : editing} customers={customers.data ?? []} history={query.data ?? []} open={editing !== null} onOpenChange={(o) => !o && setEditing(null)} onSaved={refresh} />
       <MovementsDialog item={history} onClose={() => setHistory(null)} onChanged={refresh} />
     </div>
   );
