@@ -105,20 +105,20 @@ function AdminLayout() {
   const overview = useOverview();
   const data = overview.data;
   const items: PanelNavItem[] = [
-    { to: '/admin', end: true, label: 'Visão geral', icon: LayoutDashboard },
-    { to: '/admin/como-usar', label: 'Como usar', icon: BookOpen },
-    { to: '/admin/clientes', label: 'Clientes', icon: Users, badge: data?.customers_pending },
-    { to: '/admin/estoque', label: 'Estoque', icon: Boxes },
-    { to: '/admin/pedidos', label: 'Pedidos', icon: Truck },
-    { to: '/admin/excecoes', label: 'Exceções', icon: ShieldAlert, badge: data ? data.address_requests_pending + data.cancellations_pending + data.payment_reviews_open : 0 },
-    { to: '/admin/financeiro', label: 'Financeiro', icon: BarChart3 },
-    { to: '/admin/catalogo', label: 'Catálogo', icon: Gem },
-    { to: '/admin/importar', label: 'Importar planilha', icon: Upload },
-    { to: '/admin/notificacoes', label: 'E-mails', icon: Mail },
-    { to: '/admin/auditoria', label: 'Auditoria', icon: ScrollText },
-    { to: '/admin/configuracoes', label: 'Configurações', icon: Settings },
+    { to: '/admin', end: true, label: 'Visão geral', group: 'Geral', icon: LayoutDashboard },
+    { to: '/admin/como-usar', label: 'Como usar', group: 'Geral', icon: BookOpen },
+    { to: '/admin/clientes', label: 'Clientes', group: 'Operação', icon: Users, badge: data?.customers_pending },
+    { to: '/admin/estoque', label: 'Estoque', group: 'Operação', icon: Boxes },
+    { to: '/admin/pedidos', label: 'Pedidos', group: 'Operação', icon: Truck },
+    { to: '/admin/excecoes', label: 'Exceções', group: 'Operação', icon: ShieldAlert, badge: data ? data.address_requests_pending + data.cancellations_pending + data.payment_reviews_open : 0 },
+    { to: '/admin/financeiro', label: 'Financeiro', group: 'Operação', icon: BarChart3 },
+    { to: '/admin/catalogo', label: 'Catálogo', group: 'Catálogo', icon: Gem },
+    { to: '/admin/importar', label: 'Importar planilha', group: 'Catálogo', icon: Upload },
+    { to: '/admin/notificacoes', label: 'E-mails', group: 'Sistema', icon: Mail },
+    { to: '/admin/auditoria', label: 'Auditoria', group: 'Sistema', icon: ScrollText },
+    { to: '/admin/configuracoes', label: 'Configurações', group: 'Sistema', icon: Settings },
   ];
-  return <PanelLayout title="Administração" items={items} />;
+  return <PanelLayout title="Administração" items={items} allowLayoutChoice />;
 }
 
 export default function App() {

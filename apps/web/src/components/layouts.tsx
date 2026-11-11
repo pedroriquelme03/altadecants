@@ -3,10 +3,12 @@ import { LogOut, Menu, MessageCircle } from 'lucide-react';
 import { type ReactNode, Suspense, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Logo, MlRuler } from '@/components/brand';
+import { PanelLayoutSwitcher, PanelShellModern } from '@/components/panel-shell';
 import { LoadingState } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { homeFor, useAuth } from '@/lib/auth';
+import { usePanelLayoutTheme } from '@/lib/panel-layout';
 import { useSettings, whatsappLink } from '@/lib/settings';
 import { cn } from '@/lib/utils';
 
@@ -168,6 +170,8 @@ export interface PanelNavItem {
   icon: LucideIcon;
   end?: boolean;
   badge?: number;
+  /** Seção do menu (usada pelo layout Moderno para agrupar itens). */
+  group?: string;
 }
 
 function PanelNav({ items, onNavigate }: { items: PanelNavItem[]; onNavigate?: () => void }) {
@@ -195,8 +199,22 @@ function PanelNav({ items, onNavigate }: { items: PanelNavItem[]; onNavigate?: (
   );
 }
 
+interface PanelLayoutProps {
+  title: string;
+  items: PanelNavItem[];
+  footer?: ReactNode;
+  /** Permite alternar entre os layouts Clássico e Moderno (preferência salva no navegador). */
+  allowLayoutChoice?: boolean;
+}
+
 /** Estrutura compartilhada por portal, operação e administração. */
-export function PanelLayout({ title, items, footer }: { title: string; items: PanelNavItem[]; footer?: ReactNode }) {
+export function PanelLayout(props: PanelLayoutProps) {
+  const [theme] = usePanelLayoutTheme();
+  if (props.allowLayoutChoice && theme === 'moderno') return <PanelShellModern {...props} />;
+  return <PanelLayoutClassic {...props} />;
+}
+
+function PanelLayoutClassic({ title, items, footer, allowLayoutChoice }: PanelLayoutProps) {
   const { signOut, profile, customer } = useAuth();
   const [open, setOpen] = useState(false);
   const location = useLocation();
@@ -211,6 +229,7 @@ export function PanelLayout({ title, items, footer }: { title: string; items: Pa
       <PanelNav items={items} onNavigate={() => setOpen(false)} />
       <div className="mt-auto space-y-3">
         {footer}
+        {allowLayoutChoice && <PanelLayoutSwitcher side="top" className="-ml-2" />}
         <div className="border-t pt-3">
           <p className="truncate text-sm">{name}</p>
           <button onClick={() => void signOut()} className="mt-1 inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground">
