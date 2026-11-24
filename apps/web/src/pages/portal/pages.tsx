@@ -1,8 +1,8 @@
 import { addressSchema, type AddressInput, formatDate, formatDateTime, formatMoney, formatPhone, STOCK_PAYMENT_LABEL, STOCK_PRODUCTION_LABEL } from '@alta/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Bell, Boxes, CreditCard, ExternalLink, Package, ShieldAlert, Truck, User } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Bell, BookOpen, Boxes, CreditCard, ExternalLink, Package, Truck, User } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -18,7 +18,7 @@ import { AddressPanel, FreightBreakdown, OrderHistory, OrderItemsTable, OrderTim
 import { useAuth } from '@/lib/auth';
 import { api, must, rpc, supabase } from '@/lib/client';
 import { useSettings, useShippingWhatsapp } from '@/lib/settings';
-import type { Address, StockItem } from '@/lib/types';
+import type { Address, OrderItem, OrderRow, StockItem } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 function useNotifications() {
@@ -100,6 +100,7 @@ export function PortalLayout() {
     { to: '/portal/envios', label: 'Meus envios', icon: Truck },
     { to: '/portal/dados', label: 'Meus dados', icon: User },
     { to: '/portal/notificacoes', label: 'Notificações', icon: Bell, badge: unread },
+    { to: '/portal/como-usar', label: 'Como usar', icon: BookOpen },
   ];
   return <PanelLayout title="Portal do cliente" items={items} footer={<WhatsappButton href={whatsapp} label="Falar com Envios" className="w-full" />} />;
 }
@@ -219,27 +220,20 @@ export function StockPage() {
 export function RequestShipmentPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const settings = useSettings();
   const stock = useMyStock();
-  const address = useActiveAddress();
-  const pendingAddress = usePendingAddressRequest();
   const invalidate = useOrderInvalidate();
   const ids: string[] = (location.state as { items?: string[] } | null)?.items ?? [];
   const idempotencyKey = useRef(crypto.randomUUID());
-  const [addressConfirmed, setAddressConfirmed] = useState(false);
-  const [coverageAccepted, setCoverageAccepted] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!ids.length) return <Navigate to="/portal" replace />;
-  if (stock.isLoading || address.isLoading || pendingAddress.isLoading) return <LoadingState />;
+  if (stock.isLoading) return <LoadingState />;
   if (stock.isError) return <ErrorState message={(stock.error as Error).message} onRetry={() => stock.refetch()} />;
 
   const items = (stock.data ?? []).filter((i) => ids.includes(i.id) && i.selectable);
   const total = items.reduce((sum, i) => sum + i.amount_paid_cents, 0);
-  const limit = settings.number('coverage.limit_cents', 100000);
-  const exceeded = total > limit;
-  const canSubmit = addressConfirmed && (!exceeded || coverageAccepted) && !pendingAddress.data && items.length > 0;
+  const canSubmit = items.length > 0 && !pending;
 
   async function submit() {
     setPending(true);
@@ -247,12 +241,12 @@ export function RequestShipmentPage() {
     try {
       const order = await rpc<{ id: string; number: string }>('request_shipment', {
         p_stock_item_ids: items.map((i) => i.id),
-        p_address_confirmed: addressConfirmed,
-        p_coverage_accepted: coverageAccepted,
+        p_address_confirmed: false,
+        p_coverage_accepted: false,
         p_idempotency_key: idempotencyKey.current,
       });
       await invalidate();
-      toast.success(`Solicitação ${order.number} recebida. Aguardando separação.`);
+      toast.success(`Solicitação ${order.number} recebida. A equipe vai mostrar os itens e o status.`);
       navigate(`/portal/envios/${order.id}`, { replace: true });
     } catch (e) {
       setError((e as Error).message);
@@ -264,7 +258,7 @@ export function RequestShipmentPage() {
 
   return (
     <div>
-      <PageHeader title="Solicitar envio" description="Confira os itens e o endereço. A etapa seguinte é com a nossa equipe." />
+      <PageHeader title="Solicitar envio" description="A equipe de envios confere estes itens, mostra o status de cada um e só então pede a sua confirmação, as regras e os dados da remessa." />
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-6">
           <Panel title="Itens selecionados">
@@ -275,59 +269,25 @@ export function RequestShipmentPage() {
             )}
           </Panel>
 
-          {exceeded && (
-            <section className="border border-warning/60 bg-warning/5 p-5">
-              <div className="flex items-start gap-3">
-                <ShieldAlert className="mt-0.5 size-5 shrink-0 text-warning" />
-                <div>
-                  <h2 className="font-medium text-warning">Esta remessa ultrapassa o limite de cobertura por caixa</h2>
-                  <p className="mt-2 text-sm">{settings.text('coverage.text')}</p>
-                  <label className="mt-4 flex items-start gap-3 text-sm">
-                    <Checkbox checked={coverageAccepted} onCheckedChange={(c) => setCoverageAccepted(c === true)} className="mt-0.5" />
-                    <span>Li o aviso e desejo enviar estes produtos em uma única caixa.</span>
-                  </label>
-                  <Button asChild variant="link" className="mt-1 h-auto px-0 text-sm">
-                    <Link to="/portal">Prefiro dividir em mais de uma remessa</Link>
-                  </Button>
-                </div>
-              </div>
-            </section>
-          )}
         </div>
 
         <div className="space-y-6">
-          <Panel title="Endereço de entrega">
-            {address.data ? (
-              <>
-                <p className="text-sm">{address.data.recipient_name}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{formatAddress(address.data)}</p>
-              </>
-            ) : (
-              <p className="text-sm text-destructive">Nenhum endereço ativo. Solicite o cadastro em Meus dados.</p>
-            )}
-            {pendingAddress.data ? (
-              <p className="mt-3 border border-warning/50 p-2 text-sm text-warning">Há uma alteração de endereço em análise. Aguarde a aprovação para solicitar o envio.</p>
-            ) : (
-              <>
-                <label className="mt-4 flex items-start gap-3 text-sm">
-                  <Checkbox checked={addressConfirmed} onCheckedChange={(c) => setAddressConfirmed(c === true)} className="mt-0.5" disabled={!address.data} />
-                  <span>Confirmo que este é o endereço correto para este envio.</span>
-                </label>
-                <AddressChangeDialog current={address.data} trigger={<Button variant="link" className="mt-2 h-auto px-0 text-sm">O endereço está desatualizado</Button>} />
-              </>
-            )}
+          <Panel title="Próximos passos">
+            <ol className="list-decimal space-y-2 pl-4 text-sm text-muted-foreground">
+              <li>A equipe mostra os itens e o status de cada um.</li>
+              <li>Você confirma o envio e as regras.</li>
+              <li>Você envia os dados do destinatário.</li>
+              <li>A equipe calcula o frete na SuperFrete e você aprova peso e valor.</li>
+              <li>Depois do pagamento, a caixa segue para os Correios e você recebe o rastreio.</li>
+            </ol>
           </Panel>
-
           <Panel title="Resumo">
             <dl>
               <KeyValue label="Valor dos produtos">
                 <span className="tabular">{formatMoney(total)}</span>
               </KeyValue>
-              <KeyValue label="Frete">Após a embalagem</KeyValue>
+              <KeyValue label="Frete">Depois da sua confirmação e da cotação</KeyValue>
             </dl>
-            <p className="mt-3 text-xs text-muted-foreground">
-              Você recebe a cotação por e-mail e tem {settings.number('payment.window_hours', 48)} horas para pagar sua parte. A Alta Decants custeia {settings.number('freight.subsidy_pct', 30)}% do frete.
-            </p>
             {error && (
               <p className="mt-3 text-sm text-destructive" role="alert">
                 {error}
@@ -343,7 +303,7 @@ export function RequestShipmentPage() {
   );
 }
 
-function AddressChangeDialog({ current, trigger }: { current: Address | null | undefined; trigger: React.ReactNode }) {
+function AddressChangeDialog({ current, trigger }: { current: Address | null | undefined; trigger: ReactNode }) {
   const [open, setOpen] = useState(false);
   const client = useQueryClient();
   const invalidate = useOrderInvalidate();
@@ -486,6 +446,169 @@ function PaymentCard({ orderId, charges, status }: { orderId: string; charges: C
   );
 }
 
+function shipmentStatusLabel(production: string | undefined, payment: string | undefined) {
+  const label =
+    production === 'stock'
+      ? 'pronto para envio'
+      : production === 'to_decant'
+        ? 'em separação (para decantar)'
+        : production === 'to_label'
+          ? 'em separação (para adesivar)'
+          : production === 'shipped'
+            ? 'enviado'
+            : production === 'delivered'
+              ? 'entregue'
+              : production
+                ? 'indisponível'
+                : 'conferindo';
+  return payment && payment !== 'paid' ? `${label}, pagamento pendente` : label;
+}
+
+function CustomerShipmentSteps({ order, items, onDone }: { order: OrderRow; items: OrderItem[]; onDone: () => Promise<unknown> }) {
+  const settings = useSettings();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [agree, setAgree] = useState(false);
+  const itemStatus = useQuery({
+    queryKey: ['shipment-item-status', order.id],
+    enabled: order.items_presented_at !== null && items.length > 0,
+    queryFn: async () =>
+      must(
+        await supabase.from('stock_items').select('id, production_status, payment_status').in(
+          'id',
+          items.map((item) => item.stock_item_id),
+        ),
+      ) as { id: string; production_status: string; payment_status: string }[],
+  });
+  const box = useQuery({
+    queryKey: ['box', order.id],
+    enabled: order.status === 'awaiting_quote' || order.freight_total_cents !== null,
+    queryFn: async () => must(await supabase.from('boxes').select('weight_grams, length_cm, width_cm, height_cm').eq('order_id', order.id).maybeSingle()) as { weight_grams: number; length_cm: number; width_cm: number; height_cm: number } | null,
+  });
+  const form = useForm<AddressInput>({
+    resolver: zodResolver(addressSchema),
+    defaultValues: {
+      recipient_name: order.address_snapshot?.recipient_name ?? '',
+      cep: order.address_snapshot?.cep ?? '',
+      street: order.address_snapshot?.street ?? '',
+      number: order.address_snapshot?.number ?? '',
+      complement: order.address_snapshot?.complement ?? '',
+      neighborhood: order.address_snapshot?.neighborhood ?? '',
+      city: order.address_snapshot?.city ?? '',
+      state: order.address_snapshot?.state ?? '',
+    },
+  });
+
+  const legacy = order.status !== 'requested' && !order.items_presented_at && !order.shipping_data_confirmed_at;
+  const approvingFreight = order.status === 'awaiting_quote' && order.freight_total_cents !== null && !order.freight_approved_at;
+  if (['cancelled', 'posted', 'delivered', 'paid', 'label_issued', 'payment_review', 'awaiting_payment'].includes(order.status)) return null;
+  if (legacy && !approvingFreight) return null;
+
+  async function run(action: () => Promise<unknown>, message: string) {
+    setPending(true);
+    setError(null);
+    try {
+      await action();
+      toast.success(message);
+      await onDone();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const exceeded = order.items_total_cents > settings.number('coverage.limit_cents', 100000);
+  let body: ReactNode = null;
+
+  if (approvingFreight) {
+    body = (
+      <div className="space-y-3">
+        {box.data && (
+          <p className="text-sm text-muted-foreground">
+            Caixa de {box.data.weight_grams} g, {box.data.length_cm} × {box.data.width_cm} × {box.data.height_cm} cm.
+          </p>
+        )}
+        <FreightBreakdown order={order} />
+        <SubmitButton pending={pending} onClick={() => run(() => rpc('approve_freight', { p_order: order.id }), 'Frete aprovado. O pagamento foi liberado.')}>
+          Aprovar frete
+        </SubmitButton>
+      </div>
+    );
+  } else if (!order.items_presented_at) {
+    body = <p className="text-sm text-muted-foreground">A equipe de envios está conferindo seus itens. Em seguida você vê o status de cada um — em separação, pronto para envio — e confirma se quer enviar assim.</p>;
+  } else if (!order.items_confirmed_at) {
+    body = (
+      <div className="space-y-3">
+        <p className="text-sm">A equipe mostrou estes itens. Confirme se é este o envio.</p>
+        <ul className="space-y-2 text-sm">
+          {items.map((item) => {
+            const stock = itemStatus.data?.find((row) => row.id === item.stock_item_id);
+            return (
+              <li key={item.id} className="flex items-start justify-between gap-3 border-b pb-2">
+                <span>
+                  {item.product_name}
+                  {item.volume_ml ? ` ${item.volume_ml} ml` : ''}
+                </span>
+                <span className="text-right text-muted-foreground">{shipmentStatusLabel(stock?.production_status, stock?.payment_status)}</span>
+              </li>
+            );
+          })}
+        </ul>
+        <OrderItemsTable items={items} total={order.items_total_cents} />
+        <SubmitButton pending={pending} onClick={() => run(() => rpc('confirm_shipment_items', { p_order: order.id }), 'Itens confirmados.')}>
+          Confirmo o envio destes itens
+        </SubmitButton>
+      </div>
+    );
+  } else if (!order.rules_accepted_at) {
+    body = (
+      <div className="space-y-3">
+        <p className="text-sm">A Alta Decants custeia {settings.number('freight.subsidy_pct', 30)}% do frete. Você paga o restante depois de aprovar a cotação. O prazo de pagamento é de {settings.number('payment.window_hours', 48)} horas após essa aprovação.</p>
+        {exceeded && <p className="text-sm">{settings.text('coverage.text')}</p>}
+        <label className="flex items-start gap-3 text-sm">
+          <Checkbox checked={agree} onCheckedChange={(c) => setAgree(c === true)} className="mt-0.5" />
+          <span>{exceeded ? 'Li o aviso e desejo enviar estes produtos em uma única caixa.' : 'Li as regras e estou de acordo.'}</span>
+        </label>
+        {exceeded && (
+          <Button asChild variant="link" className="h-auto px-0 text-sm">
+            <Link to="/portal">Prefiro dividir em mais de uma remessa</Link>
+          </Button>
+        )}
+        <SubmitButton pending={pending} disabled={!agree} onClick={() => run(() => rpc('accept_shipment_rules', { p_order: order.id, p_accept: true }), 'Regras confirmadas.')}>
+          Continuar
+        </SubmitButton>
+      </div>
+    );
+  } else if (!order.shipping_data_confirmed_at) {
+    body = (
+      <FormProvider {...form}>
+        <form
+          className="space-y-4"
+          onSubmit={form.handleSubmit((values) => run(() => rpc('confirm_shipping_data', { p_order: order.id, p_address: addressSchema.parse(values) }), 'Dados enviados.'))}
+          noValidate
+        >
+          <p className="text-sm text-muted-foreground">Estes são os dados usados para calcular o frete e emitir a etiqueta.</p>
+          <AddressFields prefix="" withRecipient />
+          <SubmitButton type="submit" pending={pending || form.formState.isSubmitting}>
+            Enviar dados do envio
+          </SubmitButton>
+        </form>
+      </FormProvider>
+    );
+  } else if (order.shipping_data_confirmed_at && order.freight_total_cents === null) {
+    body = <p className="text-sm text-muted-foreground">Dados recebidos. A equipe calcula o frete na SuperFrete e envia peso, medidas e valor para a sua aprovação.</p>;
+  }
+
+  if (!body) return null;
+  return (
+    <Panel title="Etapa do envio" className="mb-6">
+      {body}
+      {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
+    </Panel>
+  );
+}
+
 export function OrderDetailPage() {
   const { id = '' } = useParams();
   const query = useOrderDetail(id);
@@ -560,6 +683,8 @@ export function OrderDetailPage() {
       {cancellations[0]?.status === 'rejected' && !order.has_pending_cancellation && (
         <p className="mb-6 border p-3 text-sm text-muted-foreground">Cancelamento recusado{cancellations[0].review_note ? `: ${cancellations[0].review_note}` : '.'}</p>
       )}
+
+      <CustomerShipmentSteps order={order} items={items} onDone={() => invalidate(order.id)} />
 
       <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
         <div className="space-y-6">

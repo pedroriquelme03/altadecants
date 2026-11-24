@@ -34,6 +34,155 @@
   --chart-3: #8c7233;
   --chart-4: #a3998a;
   --chart-5: #6fa56f;
+  /* Arredondamento e tipografia também são do tema (Clássico: cantos retos, Italiana + Hanken). */
+  --r-xs: 1px;
+  --r-sm: 2px;
+  --r-md: 3px;
+  --r-lg: var(--radius);
+  --r-xl: 6px;
+  --ff-display: "Italiana", "Times New Roman", serif;
+  --ff-sans: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --ff-mono: "DM Mono", ui-monospace, monospace;
+  --display-weight: 400;
+  --display-tracking: 0.01em;
+  color-scheme: dark;
+}
+
+/*
+ * Temas do painel (escolhidos pelo admin, aplicados em <html data-panel-theme="…">).
+ * Mesma estrutura do Clássico: mudam só cores, fontes e arredondamento.
+ */
+
+/* Marfim: branco quente com ocre (amarelo escuro) */
+:root[data-panel-theme="marfim"] {
+  color-scheme: light;
+  --radius: 0.75rem;
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --ff-display: "Fraunces", Georgia, serif;
+  --ff-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --ff-mono: "JetBrains Mono", ui-monospace, monospace;
+  --display-weight: 600;
+  --display-tracking: -0.015em;
+  --background: #fbf9f4;
+  --foreground: #2a2215;
+  --card: #ffffff;
+  --card-foreground: #2a2215;
+  --popover: #ffffff;
+  --popover-foreground: #2a2215;
+  --primary: #9c7408;
+  --primary-foreground: #ffffff;
+  --secondary: #f3ecdc;
+  --secondary-foreground: #2a2215;
+  --muted: #f4efe3;
+  --muted-foreground: #6f6553;
+  --accent: #f6ecd2;
+  --accent-foreground: #5c4505;
+  --destructive: #b4412b;
+  --destructive-foreground: #ffffff;
+  --border: #e8e0cd;
+  --input: #ddd3bc;
+  --ring: #9c7408;
+  --success: #3f7d3f;
+  --warning: #a36a00;
+  --gold-light: #6b4f05;
+  --sidebar: #f5f0e4;
+  --chart-1: #9c7408;
+  --chart-2: #d9b44a;
+  --chart-3: #5c4505;
+  --chart-4: #b3a68a;
+  --chart-5: #3f7d3f;
+}
+
+/* Sálvia: branco com verde */
+:root[data-panel-theme="salvia"] {
+  color-scheme: light;
+  --radius: 1rem;
+  --r-xs: 4px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  --ff-display: "DM Serif Display", Georgia, serif;
+  --ff-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --ff-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --display-weight: 400;
+  --display-tracking: -0.01em;
+  --background: #f6f9f6;
+  --foreground: #16261c;
+  --card: #ffffff;
+  --card-foreground: #16261c;
+  --popover: #ffffff;
+  --popover-foreground: #16261c;
+  --primary: #2f6f4e;
+  --primary-foreground: #ffffff;
+  --secondary: #e7f0ea;
+  --secondary-foreground: #16261c;
+  --muted: #edf3ee;
+  --muted-foreground: #5b6d61;
+  --accent: #e1efe6;
+  --accent-foreground: #1d4a33;
+  --destructive: #b03d2e;
+  --destructive-foreground: #ffffff;
+  --border: #dbe6de;
+  --input: #cbd9cf;
+  --ring: #2f6f4e;
+  --success: #2f7a3d;
+  --warning: #9a6a00;
+  --gold-light: #1d4a33;
+  --sidebar: #eef4ef;
+  --chart-1: #2f6f4e;
+  --chart-2: #7fb894;
+  --chart-3: #1d4a33;
+  --chart-4: #9fb0a5;
+  --chart-5: #c08a2a;
+}
+
+/* Chumbo: branco com grafite */
+:root[data-panel-theme="chumbo"] {
+  color-scheme: light;
+  --radius: 0.625rem;
+  --r-xs: 3px;
+  --r-sm: 5px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-xl: 14px;
+  --ff-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --ff-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --ff-mono: "JetBrains Mono", ui-monospace, monospace;
+  --display-weight: 600;
+  --display-tracking: -0.025em;
+  --background: #f5f6f7;
+  --foreground: #16191d;
+  --card: #ffffff;
+  --card-foreground: #16191d;
+  --popover: #ffffff;
+  --popover-foreground: #16191d;
+  --primary: #3b4148;
+  --primary-foreground: #ffffff;
+  --secondary: #eceef0;
+  --secondary-foreground: #16191d;
+  --muted: #eef0f2;
+  --muted-foreground: #626a73;
+  --accent: #e7e9ec;
+  --accent-foreground: #1f2328;
+  --destructive: #b3392b;
+  --destructive-foreground: #ffffff;
+  --border: #e0e3e7;
+  --input: #d2d6db;
+  --ring: #3b4148;
+  --success: #2f7a3d;
+  --warning: #9a6200;
+  --gold-light: #111418;
+  --sidebar: #eceef1;
+  --chart-1: #3b4148;
+  --chart-2: #8a929c;
+  --chart-3: #16191d;
+  --chart-4: #c2c7cd;
+  --chart-5: #2f7a3d;
 }
 
 @theme inline {
@@ -60,13 +209,14 @@
   --color-warning: var(--warning);
   --color-gold-light: var(--gold-light);
   --color-sidebar: var(--sidebar);
-  --radius-sm: 2px;
-  --radius-md: 3px;
-  --radius-lg: var(--radius);
-  --radius-xl: 6px;
-  --font-display: "Italiana", "Times New Roman", serif;
-  --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "DM Mono", ui-monospace, monospace;
+  --radius-xs: var(--r-xs);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-xl: var(--r-xl);
+  --font-display: var(--ff-display);
+  --font-sans: var(--ff-sans);
+  --font-mono: var(--ff-mono);
   --motion-fast: 150ms;
   --motion-slow: 500ms;
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
@@ -95,10 +245,27 @@
 }
 
 @layer components {
+  /* Rola normalmente (roda do mouse, toque, teclado), sem mostrar a barra. */
+  .scrollbar-hidden {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-hidden::-webkit-scrollbar {
+    display: none;
+  }
+  /*
+   * Temas arredondados: as caixas do sistema (border + fundo) não têm classe de raio porque o
+   * Clássico é reto. Aqui elas ganham o raio do tema. Fica na camada components, então qualquer
+   * utilitário rounded-* explícito continua valendo.
+   */
+  :root[data-panel-theme] .border:not(table, thead, tbody, tr, th, td, hr) {
+    border-radius: var(--r-lg);
+  }
+
   .display {
     font-family: var(--font-display);
-    font-weight: 400;
-    letter-spacing: 0.01em;
+    font-weight: var(--display-weight);
+    letter-spacing: var(--display-tracking);
     line-height: 1.02;
   }
   .eyebrow {
@@ -122,6 +289,15 @@
     background-repeat: no-repeat;
     background-position: left top, left top;
   }
+}
+
+/* Menu do painel nos temas arredondados: item em pílula, sem a barra lateral reta do Clássico. */
+:root[data-panel-theme] nav[aria-label="Painel"] a {
+  border-left-width: 0;
+  border-radius: var(--r-md);
+}
+:root[data-panel-theme] nav[aria-label="Painel"] a[aria-current="page"] {
+  font-weight: 600;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -26,12 +26,31 @@ async function requestShipment(userId: string, items: string[], coverage = false
   });
 }
 
+const shippingAddress = {
+  recipient_name: 'Cliente Teste',
+  cep: '01001000',
+  street: 'Praça da Sé',
+  number: '1',
+  neighborhood: 'Sé',
+  city: 'São Paulo',
+  state: 'SP',
+};
+
 async function prepareForPayment(orderId: string, totalCents = 5000) {
+  const { rows } = await pool.query(`select c.user_id from public.orders o join public.customers c on c.id = o.customer_id where o.id = $1`, [orderId]);
+  const userId = rows[0].user_id as string;
+  await asUser(pool, operator, (c) => c.query(`select public.present_shipment($1)`, [orderId]));
+  await asUser(pool, userId, async (c) => {
+    await c.query(`select public.confirm_shipment_items($1)`, [orderId]);
+    await c.query(`select public.accept_shipment_rules($1, true)`, [orderId]);
+    await c.query(`select public.confirm_shipping_data($1, $2)`, [orderId, shippingAddress]);
+  });
   await asUser(pool, operator, async (c) => {
     await c.query(`select public.transition_order($1, 'picking')`, [orderId]);
     await c.query(`select public.register_box($1, 500, 20, 15, 10)`, [orderId]);
     await c.query(`select public.publish_quote($1, $2, 'PAC')`, [orderId, totalCents]);
   });
+  await asUser(pool, userId, (c) => c.query(`select public.approve_freight($1)`, [orderId]));
 }
 
 async function charge(orderId: string) {
@@ -212,7 +231,7 @@ describe('elegibilidade e reservas', () => {
     });
   });
 
-  it('endereço em análise bloqueia nova solicitação', async () => {
+  it('endereço em análise bloqueia a confirmação dos dados de envio', async () => {
     const a = await createCustomer(pool);
     const item = await createStock(pool, a.customerId);
     await asUser(pool, a.userId, (c) =>
@@ -220,34 +239,53 @@ describe('elegibilidade e reservas', () => {
         { recipient_name: 'X', cep: '01001000', street: 'Rua', number: '1', neighborhood: 'B', city: 'SP', state: 'SP' },
       ]),
     );
-    await expect(requestShipment(a.userId, [item])).rejects.toSatisfy((e) => errorCode(e) === 'ADDRESS_PENDING');
+    const order = await requestShipment(a.userId, [item]);
+    await asUser(pool, operator, (c) => c.query(`select public.present_shipment($1)`, [order.id]));
+    await asUser(pool, a.userId, async (c) => {
+      await c.query(`select public.confirm_shipment_items($1)`, [order.id]);
+      await c.query(`select public.accept_shipment_rules($1, true)`, [order.id]);
+    });
+    await expect(
+      asUser(pool, a.userId, (c) => c.query(`select public.confirm_shipping_data($1, $2)`, [order.id, shippingAddress])),
+    ).rejects.toSatisfy((e) => errorCode(e) === 'ADDRESS_PENDING');
   });
 });
 
 describe('cobertura por caixa', () => {
-  it('até R$ 1.000 segue sem aceite', async () => {
+  async function readyForRules(amount: number) {
     const a = await createCustomer(pool);
-    const item = await createStock(pool, a.customerId, { amount: 98000 });
+    const item = await createStock(pool, a.customerId, { amount });
     const order = await requestShipment(a.userId, [item]);
-    expect(order.coverage_exceeded).toBe(false);
-    expect(order.coverage_accepted_at).toBeNull();
+    await asUser(pool, operator, (c) => c.query(`select public.present_shipment($1)`, [order.id]));
+    await asUser(pool, a.userId, (c) => c.query(`select public.confirm_shipment_items($1)`, [order.id]));
+    return { a, order };
+  }
+
+  it('até R$ 1.000 segue sem registro de cobertura', async () => {
+    const { a, order } = await readyForRules(98000);
+    const accepted = await asUser(pool, a.userId, async (c) => (await c.query(`select * from public.accept_shipment_rules($1, true)`, [order.id])).rows[0]);
+    expect(accepted.coverage_exceeded).toBe(false);
+    expect(accepted.coverage_accepted_at).toBeNull();
+    expect(accepted.rules_accepted_at).not.toBeNull();
   });
 
   it('acima de R$ 1.000 exige aceite e registra versão do texto', async () => {
-    const a = await createCustomer(pool);
-    const item = await createStock(pool, a.customerId, { amount: 108000 });
-    await expect(requestShipment(a.userId, [item])).rejects.toSatisfy((e) => errorCode(e) === 'COVERAGE_NOT_ACCEPTED');
-    const order = await requestShipment(a.userId, [item], true);
-    expect(order.coverage_exceeded).toBe(true);
-    expect(order.coverage_accepted_at).not.toBeNull();
-    expect(order.coverage_text_version).toBe('2026-10-31');
-    expect(order.coverage_text).toContain('R$ 1.000');
+    const { a, order } = await readyForRules(108000);
+    await expect(asUser(pool, a.userId, (c) => c.query(`select public.accept_shipment_rules($1, false)`, [order.id]))).rejects.toSatisfy(
+      (e) => errorCode(e) === 'COVERAGE_NOT_ACCEPTED',
+    );
+    const accepted = await asUser(pool, a.userId, async (c) => (await c.query(`select * from public.accept_shipment_rules($1, true)`, [order.id])).rows[0]);
+    expect(accepted.coverage_exceeded).toBe(true);
+    expect(accepted.coverage_accepted_at).not.toBeNull();
+    expect(accepted.coverage_text_version).toBe('2026-10-31');
+    expect(accepted.coverage_text).toContain('R$ 1.000');
   });
 
   it('não bloqueia pelo valor: R$ 3.000 com aceite é permitido', async () => {
-    const a = await createCustomer(pool);
-    const item = await createStock(pool, a.customerId, { amount: 300000 });
-    expect((await requestShipment(a.userId, [item], true)).status).toBe('requested');
+    const { a, order } = await readyForRules(300000);
+    const accepted = await asUser(pool, a.userId, async (c) => (await c.query(`select * from public.accept_shipment_rules($1, true)`, [order.id])).rows[0]);
+    expect(accepted.status).toBe('requested');
+    expect(accepted.coverage_exceeded).toBe(true);
   });
 });
 

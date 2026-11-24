@@ -80,6 +80,13 @@ export function OrderItemsTable({ items, total }: { items: OrderItem[]; total: n
 
 export function AddressPanel({ order }: { order: OrderRow }) {
   const a = order.address_snapshot;
+  if (!a?.recipient_name) {
+    return (
+      <Panel title="Endereço do envio">
+        <p className="text-sm text-muted-foreground">O endereço entra depois que o cliente confirma as regras e envia os dados da remessa.</p>
+      </Panel>
+    );
+  }
   return (
     <Panel title="Endereço do envio">
       <p className="text-sm">{a.recipient_name}</p>

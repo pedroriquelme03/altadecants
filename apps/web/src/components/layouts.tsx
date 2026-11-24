@@ -1,12 +1,14 @@
 import type { LucideIcon } from 'lucide-react';
-import { LogOut, Menu, MessageCircle } from 'lucide-react';
+import { ChevronDown, LogOut, Menu, MessageCircle } from 'lucide-react';
 import { type ReactNode, Suspense, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Logo, MlRuler } from '@/components/brand';
+import { PanelThemeSwitcher } from '@/components/panel-theme-switcher';
 import { LoadingState } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { homeFor, useAuth } from '@/lib/auth';
+import { useApplyPanelTheme } from '@/lib/panel-theme';
 import { useSettings, whatsappLink } from '@/lib/settings';
 import { cn } from '@/lib/utils';
 
@@ -168,35 +170,135 @@ export interface PanelNavItem {
   icon: LucideIcon;
   end?: boolean;
   badge?: number;
+  /** Grupo do menu lateral (título acima dos itens). Itens seguidos com o mesmo grupo ficam juntos. */
+  section?: string;
 }
 
-function PanelNav({ items, onNavigate }: { items: PanelNavItem[]; onNavigate?: () => void }) {
+const NAV_COLLAPSED_KEY = 'alta:nav-collapsed';
+
+function readCollapsedSections(): string[] {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(NAV_COLLAPSED_KEY) ?? '[]');
+    return Array.isArray(value) ? value.filter((v) => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function isItemActive(item: PanelNavItem, pathname: string) {
+  return item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`);
+}
+
+function NavItem({ item, compact, onNavigate }: { item: PanelNavItem; compact: boolean; onNavigate?: () => void }) {
   return (
-    <nav className="flex flex-col gap-0.5" aria-label="Painel">
-      {items.map((item) => (
-        <NavLink
-          key={item.to}
-          to={item.to}
-          end={item.end}
-          onClick={onNavigate}
-          className={({ isActive }) =>
-            cn(
-              'flex items-center gap-3 border-l-2 px-3 py-2.5 text-sm transition-colors',
-              isActive ? 'border-primary bg-accent text-gold-light' : 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground',
-            )
-          }
-        >
-          <item.icon className="size-4 shrink-0" />
-          <span className="flex-1">{item.label}</span>
-          {Boolean(item.badge) && <span className="tabular rounded-sm bg-primary px-1.5 text-xs text-primary-foreground">{item.badge}</span>}
-        </NavLink>
-      ))}
+    <NavLink
+      to={item.to}
+      end={item.end}
+      onClick={onNavigate}
+      className={({ isActive }) =>
+        cn(
+          'flex items-center gap-3 border-l-2 px-3 text-sm transition-colors',
+          compact ? 'py-2' : 'py-2.5',
+          isActive ? 'border-primary bg-accent text-gold-light' : 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground',
+        )
+      }
+    >
+      <item.icon className="size-4 shrink-0" />
+      <span className="flex-1">{item.label}</span>
+      {Boolean(item.badge) && <span className="tabular rounded-sm bg-primary px-1.5 text-xs text-primary-foreground">{item.badge}</span>}
+    </NavLink>
+  );
+}
+
+/** Menu lateral. Com grupos (section), cada grupo tem título e pode ser recolhido; o grupo da tela aberta fica sempre visível. */
+function PanelNav({ items, onNavigate }: { items: PanelNavItem[]; onNavigate?: () => void }) {
+  const location = useLocation();
+  const [collapsed, setCollapsed] = useState<string[]>(readCollapsedSections);
+  const grouped = items.some((i) => i.section);
+  if (!grouped) {
+    return (
+      <nav className="flex flex-col gap-0.5" aria-label="Painel">
+        {items.map((item) => (
+          <NavItem key={item.to} item={item} compact={false} onNavigate={onNavigate} />
+        ))}
+      </nav>
+    );
+  }
+
+  const groups: { section?: string; items: PanelNavItem[] }[] = [];
+  for (const item of items) {
+    const last = groups[groups.length - 1];
+    if (last && last.section === item.section) last.items.push(item);
+    else groups.push({ section: item.section, items: [item] });
+  }
+  const toggle = (section: string) => {
+    setCollapsed((current) => {
+      const next = current.includes(section) ? current.filter((s) => s !== section) : [...current, section];
+      try {
+        window.localStorage.setItem(NAV_COLLAPSED_KEY, JSON.stringify(next));
+      } catch {
+        // preferência só nesta sessão
+      }
+      return next;
+    });
+  };
+
+  return (
+    <nav className="flex flex-col gap-3" aria-label="Painel">
+      {groups.map((group, index) => {
+        if (!group.section) {
+          return (
+            <div key={`top-${index}`} className="flex flex-col gap-0.5">
+              {group.items.map((item) => (
+                <NavItem key={item.to} item={item} compact onNavigate={onNavigate} />
+              ))}
+            </div>
+          );
+        }
+        const section = group.section;
+        const hasActive = group.items.some((item) => isItemActive(item, location.pathname));
+        const open = hasActive || !collapsed.includes(section);
+        const badges = group.items.reduce((sum, item) => sum + (item.badge ?? 0), 0);
+        const id = `nav-${section.normalize('NFD').replace(/[^a-zA-Z]+/g, '-').toLowerCase()}`;
+        return (
+          <div key={section}>
+            <button
+              type="button"
+              onClick={() => toggle(section)}
+              disabled={hasActive}
+              aria-expanded={open}
+              aria-controls={id}
+              className="flex w-full items-center gap-2 px-3 pb-1 text-left disabled:cursor-default"
+            >
+              <span className="eyebrow flex-1 text-[0.66rem]">{section}</span>
+              {!open && badges > 0 && <span className="tabular rounded-sm bg-primary px-1.5 text-xs text-primary-foreground">{badges}</span>}
+              {!hasActive && <ChevronDown className={cn('size-3.5 text-muted-foreground transition-transform', !open && '-rotate-90')} aria-hidden />}
+            </button>
+            {open && (
+              <div id={id} className="flex flex-col gap-0.5">
+                {group.items.map((item) => (
+                  <NavItem key={item.to} item={item} compact onNavigate={onNavigate} />
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </nav>
   );
 }
 
+interface PanelLayoutProps {
+  title: string;
+  items: PanelNavItem[];
+  footer?: ReactNode;
+  /** Permite escolher a identidade visual do painel (preferência salva no navegador). */
+  allowThemeChoice?: boolean;
+}
+
 /** Estrutura compartilhada por portal, operação e administração. */
-export function PanelLayout({ title, items, footer }: { title: string; items: PanelNavItem[]; footer?: ReactNode }) {
+export function PanelLayout({ title, items, footer, allowThemeChoice = false }: PanelLayoutProps) {
+  useApplyPanelTheme(allowThemeChoice);
   const { signOut, profile, customer } = useAuth();
   const [open, setOpen] = useState(false);
   const location = useLocation();
@@ -208,9 +310,12 @@ export function PanelLayout({ title, items, footer }: { title: string; items: Pa
         <Logo withText={false} className="mb-3" />
         <p className="eyebrow">{title}</p>
       </div>
-      <PanelNav items={items} onNavigate={() => setOpen(false)} />
+      <div className="scrollbar-hidden -mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+        <PanelNav items={items} onNavigate={() => setOpen(false)} />
+      </div>
       <div className="mt-auto space-y-3">
         {footer}
+        {allowThemeChoice && <PanelThemeSwitcher className="-ml-2" />}
         <div className="border-t pt-3">
           <p className="truncate text-sm">{name}</p>
           <button onClick={() => void signOut()} className="mt-1 inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground">

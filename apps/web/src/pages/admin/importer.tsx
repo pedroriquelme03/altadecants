@@ -31,6 +31,7 @@ interface Report {
   unmapped_values: { payment_status: string[]; production_status: string[] };
   unlinked_customers: string[];
   file_already_imported: boolean;
+  sheets?: Record<string, number>;
 }
 
 const RESULT_LABEL: Record<string, string> = { created: 'Novo', updated: 'Atualização', ignored: 'Ignorado', protected: 'Protegido', error: 'Erro' };
@@ -48,6 +49,14 @@ function ReportView({ report, committed }: { report: Report; committed: boolean 
         <StatCard label="Protegidos" value={report.totals.protected} hint="Movimentados no sistema" />
         <StatCard label="Erros" value={report.totals.error} tone={report.totals.error ? 'bad' : undefined} />
       </div>
+      {report.sheets && (
+        <p className="border p-3 text-sm text-muted-foreground">
+          <strong className="text-foreground">Abas lidas:</strong>{" "}
+          {Object.entries(report.sheets)
+            .map(([sheet, count]) => `${sheet} (${count})`)
+            .join(" · ")}
+        </p>
+      )}
       {report.unlinked_customers.length > 0 && (
         <p className="border p-3 text-sm text-muted-foreground">
           <strong className="text-foreground">{report.unlinked_customers.length} clientes sem conta:</strong> os itens ficam guardados e são vinculados quando o cadastro de cada cliente for aprovado. {report.unlinked_customers.slice(0, 12).join(', ')}
@@ -78,8 +87,8 @@ function ReportView({ report, committed }: { report: Report; committed: boolean 
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.slice(0, 500).map((row) => (
-                <TableRow key={row.row}>
+              {rows.slice(0, 500).map((row, index) => (
+                <TableRow key={index}>
                   <TableCell className="tabular">{row.row}</TableCell>
                   <TableCell>
                     <SoftBadge tone={row.result === 'error' ? 'bad' : row.result === 'protected' ? 'warn' : row.result === 'created' || row.result === 'updated' ? 'ok' : undefined}>{RESULT_LABEL[row.result]}</SoftBadge>
@@ -196,7 +205,7 @@ export function ImporterPage() {
       setReport(await api<Report>(`/api/admin/imports/${batch!.id}/commit`, { body: config() }));
       setCommitted(true);
       toast.success('Importação concluída.');
-      await Promise.all(['imports', 'stock', 'customers', 'overview'].map((k) => client.invalidateQueries({ queryKey: [k] })));
+      await Promise.all(['imports', 'stock', 'customers', 'overview', 'sheet-records'].map((k) => client.invalidateQueries({ queryKey: [k] })));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -260,6 +269,7 @@ export function ImporterPage() {
                     >
                       <option value="sales">Vendas / estoque dos clientes</option>
                       <option value="customers">Cadastro de clientes</option>
+                      <option value="controls">Controles: demais abas da planilha Alta Decants</option>
                     </NativeSelect>
                   </Field>
                 </div>
@@ -291,7 +301,12 @@ export function ImporterPage() {
                 )}
               </Panel>
 
-              <Panel title="2. Correspondência de colunas">
+              <Panel title={kind === 'controls' ? '2. Abas de controle' : '2. Correspondência de colunas'}>
+                {kind === 'controls' && (
+                  <p className="text-sm text-muted-foreground">
+                    ENVIOS, COMPRAS, CAIXA TRW, CAIXA C6, FLUXO DE CAIXA, EXTRAS (strikes, créditos, descontos e ponto), FRETE e Programação Nicho são lidas pelo nome da aba, sem escolher colunas, e vão para Controles. Da aba Vendas - DesAra vem o R$/ml de custo das vendas já importadas: importe a aba VENDAS antes. Linhas já importadas são ignoradas.
+                  </p>
+                )}
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {Object.entries(fields).map(([field, def]) => (
                     <Field key={field} label={`${def.label}${def.required ? ' *' : ''}`} id={field}>
@@ -377,7 +392,7 @@ export function ImporterPage() {
                   <>
                     <Button onClick={reset}>Importar outra planilha</Button>
                     <Button asChild variant="outline">
-                      <Link to="/admin/estoque">Ver estoque</Link>
+                      <Link to={kind === 'controls' ? '/admin/controles' : kind === 'sales' ? '/admin/vendas' : '/admin/clientes'}>{kind === 'controls' ? 'Ver controles' : kind === 'sales' ? 'Ver vendas' : 'Ver clientes'}</Link>
                     </Button>
                   </>
                 ) : (
@@ -420,7 +435,7 @@ export function ImporterPage() {
                   {rows.map((b) => (
                     <TableRow key={b.id}>
                       <TableCell>{b.file_name}</TableCell>
-                      <TableCell>{b.kind === 'sales' ? 'Vendas' : b.kind === 'customers' ? 'Clientes' : '—'}</TableCell>
+                      <TableCell>{b.kind === 'sales' ? 'Vendas' : b.kind === 'customers' ? 'Clientes' : b.kind === 'controls' ? 'Controles' : '—'}</TableCell>
                       <TableCell>{b.status === 'committed' ? 'Concluída' : b.status === 'discarded' ? 'Descartada' : 'Não confirmada'}</TableCell>
                       <TableCell className="tabular text-right">{b.created_count}</TableCell>
                       <TableCell className="tabular text-right">{b.updated_count}</TableCell>

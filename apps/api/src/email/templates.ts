@@ -63,10 +63,13 @@ export function renderEmail(template: string, payload: Payload, appUrl: string):
     case 'freight_available':
       return layout(
         appUrl,
-        `Frete disponível — pedido ${payload.order_number}`,
-        [greeting, `O frete do seu pedido está disponível. Confira os valores e pague até ${formatDateTime(String(payload.due_at))} (horário de Brasília). Sem pagamento confirmado nesse prazo, a solicitação é cancelada e os itens voltam ao seu estoque.`],
-        { label: 'Pagar frete', href: orderLink },
+        `Aprove o frete — pedido ${payload.order_number}`,
+        [greeting, 'A equipe cotou o frete na SuperFrete. Confira peso, medidas e valor. O pagamento só é liberado depois que você aprovar.'],
+        { label: 'Aprovar frete', href: orderLink },
         [
+          ['Peso', payload.weight_grams ? `${payload.weight_grams} g` : '—'],
+          ['Medidas', payload.length_cm ? `${payload.length_cm} × ${payload.width_cm} × ${payload.height_cm} cm` : '—'],
+          ['Serviço', String(payload.carrier_service ?? '—')],
           ['Frete integral', formatMoney(Number(payload.total_cents))],
           ['Subsídio Alta Decants', `− ${formatMoney(Number(payload.company_share_cents))}`],
           ['Valor a pagar', formatMoney(Number(payload.customer_share_cents))],
