@@ -184,6 +184,11 @@ function whereSql(params: URLSearchParams, values: unknown[]) {
     const value = raw.slice(dot + 1);
     if (op === 'is') {
       conditions.push(`${ident(key)} is ${value === 'null' ? 'null' : value === 'true' ? 'true' : 'false'}`);
+    } else if (op === 'in') {
+      // in.(a,b,"c d") como no PostgREST
+      const list = value.replace(/^\(|\)$/g, '').split(',').map((v) => v.trim().replace(/^"|"$/g, '')).filter((v) => v !== '');
+      values.push(list);
+      conditions.push(`${ident(key)}::text = any($${values.length}::text[])`);
     } else if (OPS[op]) {
       values.push(value);
       conditions.push(`${ident(key)}::text ${OPS[op]} $${values.length}::text`.replace('::text >=', ' >=').replace('::text <=', ' <='));
