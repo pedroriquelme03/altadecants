@@ -15,6 +15,7 @@ import {
 } from '@alta/shared';
 import type { CpfVault } from '../lib/crypto';
 import { AppError, type Db, withTx } from '../lib/db';
+import { extractControls } from './controls';
 import { type ParsedSheet, parseWorkbook, sheetsSummary } from './parser';
 
 type RowResult = 'created' | 'updated' | 'ignored' | 'protected' | 'error';
@@ -38,6 +39,8 @@ export interface ImportReport {
   unmapped_values: { payment_status: string[]; production_status: string[] };
   unlinked_customers: string[];
   file_already_imported: boolean;
+  /** Importação de controles: registros por aba da planilha. */
+  sheets?: Record<string, number>;
 }
 
 const nameKey = (value: string) => normalizeHeader(value);
@@ -60,6 +63,34 @@ function parseNumber(value: string | undefined): number | null | 'invalid' {
   const normalized = cleaned.includes(',') ? cleaned.replace(/\./g, '').replace(',', '.') : cleaned;
   const parsed = Number(normalized);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 'invalid';
+}
+
+const PERFUME_TYPES: Record<string, string> = { arabe: 'arabe', arabes: 'arabe', nicho: 'nicho', designer: 'designer', dsgnr: 'designer', nacional: 'nacional' };
+const TRUTHY = /^(true|sim|s|x|1|verdadeiro|ok)$/i;
+
+const UF_BY_NAME: Record<string, string> = {
+  acre: 'AC', alagoas: 'AL', amapa: 'AP', amazonas: 'AM', bahia: 'BA', ceara: 'CE', 'distrito federal': 'DF', 'espirito santo': 'ES',
+  goias: 'GO', maranhao: 'MA', 'mato grosso': 'MT', 'mato grosso do sul': 'MS', 'minas gerais': 'MG', para: 'PA', paraiba: 'PB',
+  parana: 'PR', pernambuco: 'PE', piaui: 'PI', 'rio de janeiro': 'RJ', 'rio grande do norte': 'RN', 'rio grande do sul': 'RS',
+  rondonia: 'RO', roraima: 'RR', 'santa catarina': 'SC', 'sao paulo': 'SP', sergipe: 'SE', tocantins: 'TO',
+};
+const UFS = new Set(Object.values(UF_BY_NAME));
+
+function toUf(value: string | undefined): string | null {
+  if (!value) return null;
+  const upper = value.trim().toUpperCase();
+  if (UFS.has(upper)) return upper;
+  return UF_BY_NAME[normalizeHeader(value)] ?? null;
+}
+
+/** Pagamento "COBRADO 30/10" (ou só a data) vira Cobrado com a data da cobrança. */
+function chargedDate(raw: string, saleDate: string | null): string | null {
+  const value = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const m = /^cobrado\s+(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/i.exec(value);
+  if (!m) return null;
+  const year = m[3] ? (m[3].length === 2 ? `20${m[3]}` : m[3]) : (saleDate ?? new Date().toISOString()).slice(0, 4);
+  return `${year}-${m[2]!.padStart(2, '0')}-${m[1]!.padStart(2, '0')}`;
 }
 
 export class ImportService {
@@ -192,6 +223,7 @@ export class ImportService {
   }
 
   private async run(client: pg.PoolClient, batch: { file_hash: string; raw_rows: StoredSheet[] }, config: ImportConfig, batchId: string, actorId?: string): Promise<ImportReport> {
+    if (config.kind === 'controls') return this.runControls(client, batch, batchId, actorId);
     const sheet = batch.raw_rows.find((s) => s.name === config.sheet);
     if (!sheet) throw new AppError(400, 'SHEET_NOT_FOUND', 'Aba não encontrada na planilha.');
 
@@ -217,6 +249,12 @@ export class ImportService {
         const header = config.mapping[field];
         return header ? values[header]?.trim() || undefined : undefined;
       };
+      // Linha só com caixas de marcar desmarcadas (ex.: APC = false) é sobra da planilha, não um registro.
+      if (Object.values(values).every((v) => /^(false)?$/i.test(v.trim()))) {
+        report.totals.ignored += 1;
+        report.rows.push({ row, result: 'ignored', messages: ['Linha vazia na planilha.'], summary: {} });
+        continue;
+      }
       let outcome: RowOutcome;
       // Savepoint por linha: um erro não invalida as demais.
       await client.query('savepoint import_row');
@@ -256,6 +294,7 @@ export class ImportService {
       messages.push('Sem CPF: vínculo com a conta dependerá de conferência manual.');
     }
     const summary = { name, cpf: cpf ? maskCpf(cpf) : null };
+    const address = this.readAddress(get, name, messages);
 
     const existing = await this.findCustomer(client, { cpf, email, name });
     if (existing?.user_id) {
@@ -268,7 +307,9 @@ export class ImportService {
         [existing.id, email ?? null, phone ?? null, cpf ? maskCpf(cpf) : null],
       );
       if (cpf) await this.saveCpf(client, existing.id, cpf);
-      return rowCount
+      const addressAdded = address ? await this.saveAddress(client, existing.id, address) : false;
+      if (addressAdded) messages.push('Endereço cadastrado.');
+      return rowCount || addressAdded
         ? { row, result: 'updated', messages: [...messages, 'Dados complementados no registro importado.'], summary, targetId: existing.id }
         : { row, result: 'ignored', messages: ['Registro já importado, sem alterações.'], summary, targetId: existing.id };
     }
@@ -281,7 +322,39 @@ export class ImportService {
       [name, email ?? null, phone ?? null, cpf ? maskCpf(cpf) : null, batchId],
     );
     if (cpf) await this.saveCpf(client, created.id, cpf);
+    if (address) await this.saveAddress(client, created.id, address);
     return { row, result: 'created', messages, summary, targetId: created.id };
+  }
+
+  private readAddress(get: (f: string) => string | undefined, name: string, messages: string[]) {
+    const raw = { cep: get('cep'), street: get('street'), number: get('number'), complement: get('complement'), neighborhood: get('neighborhood'), city: get('city'), state: get('state') };
+    if (!Object.values(raw).some(Boolean)) return null;
+    const cep = onlyDigits(raw.cep);
+    const state = toUf(raw.state);
+    const missing = [
+      cep.length !== 8 && 'CEP',
+      !raw.street && 'endereço',
+      !raw.number && 'número',
+      !raw.neighborhood && 'bairro',
+      !raw.city && 'cidade',
+      !state && 'estado',
+    ].filter(Boolean);
+    if (missing.length) {
+      messages.push(`Endereço não importado: falta ou é inválido ${missing.join(', ')}.`);
+      return null;
+    }
+    return { recipient_name: name, cep, street: raw.street!, number: raw.number!, complement: raw.complement ?? null, neighborhood: raw.neighborhood!, city: raw.city!, state: state! };
+  }
+
+  /** Grava o endereço só se o cliente ainda não tem um ativo (o cadastrado no sistema prevalece). */
+  private async saveAddress(client: pg.PoolClient, customerId: string, a: NonNullable<ReturnType<ImportService['readAddress']>>) {
+    const { rowCount } = await client.query(
+      `insert into public.customer_addresses (customer_id, recipient_name, cep, street, number, complement, neighborhood, city, state)
+       select $1, $2, $3, $4, $5, $6, $7, $8, $9
+        where not exists (select 1 from public.customer_addresses where customer_id = $1 and is_active)`,
+      [customerId, a.recipient_name, a.cep, a.street, a.number, a.complement, a.neighborhood, a.city, a.state],
+    );
+    return Boolean(rowCount);
   }
 
   private async saveCpf(client: pg.PoolClient, customerId: string, cpf: string) {
@@ -353,11 +426,17 @@ export class ImportService {
       else errors.push('CPF inválido.');
     }
 
-    const amount = parseMoneyToCents(get('amount_paid') ?? '');
-    if (amount === null) errors.push('Valor total inválido.');
     const pricePerMl = get('price_per_ml') ? parseMoneyToCents(get('price_per_ml')!) : null;
     const quantityValue = parseNumber(get('quantity'));
     const volumeValue = parseNumber(get('volume_ml'));
+    let amount = parseMoneyToCents(get('amount_paid') ?? '');
+    if (amount === null && !get('amount_paid') && (config.mapping.price_per_ml || config.mapping.shipping_cost)) {
+      // TOTAL vazio: mesma fórmula da planilha, (R$/ml × ml) + custo, com célula vazia valendo 0.
+      const ml = typeof volumeValue === 'number' ? volumeValue : 0;
+      amount = Math.round((pricePerMl ?? 0) * ml) + (get('shipping_cost') ? (parseMoneyToCents(get('shipping_cost')!) ?? 0) : 0);
+      warnings.push('Total vazio na planilha: calculado por R$/ml × ml + custo.');
+    }
+    if (amount === null) errors.push('Valor total inválido.');
     if (quantityValue === 'invalid') errors.push('Quantidade inválida.');
     if (volumeValue === 'invalid') errors.push('Volume inválido.');
     const saleDate = parseDate(get('sale_date'));
@@ -367,7 +446,8 @@ export class ImportService {
     const productionRaw = get('production_status') ?? '';
     const paymentKey = nameKey(paymentRaw);
     const productionKey = nameKey(productionRaw);
-    const paymentStatus = config.value_maps.payment_status[paymentRaw] ?? DEFAULT_PAYMENT_VALUES[paymentKey];
+    const chargedOn = config.value_maps.payment_status[paymentRaw] ? null : chargedDate(paymentRaw, saleDate === 'invalid' ? null : saleDate);
+    const paymentStatus = config.value_maps.payment_status[paymentRaw] ?? DEFAULT_PAYMENT_VALUES[paymentKey] ?? (chargedOn ? 'charged' : undefined);
     const productionStatus = config.value_maps.production_status[productionRaw] ?? DEFAULT_PRODUCTION_VALUES[productionKey];
     if (!paymentStatus) {
       if (paymentRaw) ctx.unmappedPayment.add(paymentRaw);
@@ -377,6 +457,15 @@ export class ImportService {
       if (productionRaw) ctx.unmappedProduction.add(productionRaw);
       errors.push(productionRaw ? `Status de produção desconhecido: "${productionRaw}".` : 'Status de produção ausente.');
     }
+
+    const typeRaw = get('perfume_type');
+    const perfumeType = typeRaw ? (PERFUME_TYPES[nameKey(typeRaw)] ?? null) : null;
+    if (typeRaw && !perfumeType) warnings.push(`Tipo desconhecido: "${typeRaw}" (deixado em branco).`);
+    const apc = TRUTHY.test(get('apc') ?? '');
+    const shippingCost = get('shipping_cost') ? parseMoneyToCents(get('shipping_cost')!) : null;
+    const costPerMl = get('cost_per_ml') ? parseMoneyToCents(get('cost_per_ml')!) : null;
+    const notes = get('notes') ?? null;
+    const extra = { perfume_type: perfumeType, apc, shipping_cost_cents: shippingCost, cost_per_ml_cents: costPerMl, charged_on: paymentStatus === 'charged' ? chargedOn : null, notes };
 
     const summary = { customer: customerName ?? (cpf ? maskCpf(cpf) : null), product: productName, amount_cents: amount };
     if (errors.length) {
@@ -443,6 +532,20 @@ export class ImportService {
     );
 
     if (existing) {
+      // Campos novos (tipo, APC, custo, R$/ml de custo, obs, data da cobrança) são só descritivos:
+      // preenchidos quando ainda vazios, mesmo em itens já movimentados no sistema.
+      const enrich = await client.query(
+        `update public.stock_items set
+           perfume_type = coalesce(perfume_type, $2), apc = apc or $3, shipping_cost_cents = coalesce(shipping_cost_cents, $4),
+           cost_per_ml_cents = coalesce(cost_per_ml_cents, $5), notes = coalesce(notes, $6),
+           charged_on = coalesce(charged_on, case when payment_status = 'charged' then $7::date end)
+         where id = $1 and (
+           (perfume_type is null and $2::text is not null) or (not apc and $3) or (shipping_cost_cents is null and $4::int is not null)
+           or (cost_per_ml_cents is null and $5::int is not null) or (notes is null and $6::text is not null)
+           or (charged_on is null and payment_status = 'charged' and $7::date is not null))`,
+        [existing.id, extra.perfume_type, extra.apc, extra.shipping_cost_cents, extra.cost_per_ml_cents, extra.notes, extra.charged_on],
+      );
+      if (enrich.rowCount) warnings.push('Campos da planilha preenchidos (tipo, APC, custo, obs).');
       const changed =
         existing.payment_status !== paymentStatus ||
         existing.production_status !== productionStatus ||
@@ -450,14 +553,16 @@ export class ImportService {
         Number(existing.volume_ml ?? 0) !== Number(volume ?? 0) ||
         existing.quantity !== quantity;
       if (!changed) {
-        return { row, result: 'ignored', messages: ['Registro já importado, sem alterações.'], summary, targetId: existing.id };
+        return enrich.rowCount
+          ? { row, result: 'updated', messages: warnings, summary, targetId: existing.id }
+          : { row, result: 'ignored', messages: ['Registro já importado, sem alterações.'], summary, targetId: existing.id };
       }
       // Movimentações feitas no sistema prevalecem sobre a planilha.
       if (existing.system_managed || existing.reserved || existing.in_order) {
         return {
           row,
-          result: 'protected',
-          messages: ['Item com movimentação no sistema: a planilha não sobrescreve este registro.'],
+          result: enrich.rowCount ? 'updated' : 'protected',
+          messages: [...warnings, 'Item com movimentação no sistema: pagamento, situação e valor não foram sobrescritos.'],
           summary,
           targetId: existing.id,
         };
@@ -480,9 +585,11 @@ export class ImportService {
       rows: [created],
     } = await client.query(
       `insert into public.stock_items (customer_id, product_id, product_name, brand_name, volume_ml, quantity, price_per_ml_cents,
-         amount_paid_cents, payment_status, production_status, sale_date, external_ref, dedupe_key, import_batch_id)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id`,
-      [customer!.id, catalog?.id ?? null, productName, get('brand_name') ?? null, volume, quantity, pricePerMl, amount, paymentStatus, productionStatus, saleDate, externalRef ?? null, dedupeKey, batchId],
+         amount_paid_cents, payment_status, production_status, sale_date, external_ref, dedupe_key, import_batch_id,
+         perfume_type, apc, shipping_cost_cents, cost_per_ml_cents, charged_on, notes)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) returning id`,
+      [customer!.id, catalog?.id ?? null, productName, get('brand_name') ?? null, volume, quantity, pricePerMl, amount, paymentStatus, productionStatus, saleDate, externalRef ?? null, dedupeKey, batchId,
+        extra.perfume_type, extra.apc, extra.shipping_cost_cents, extra.cost_per_ml_cents, extra.charged_on, extra.notes],
     );
     await client.query(
       `insert into public.stock_movements (stock_item_id, type, after_state, import_batch_id, actor_id, actor_role, reason)
@@ -490,5 +597,90 @@ export class ImportService {
       [created.id, JSON.stringify({ payment_status: paymentStatus, production_status: productionStatus, amount_paid_cents: amount }), batchId, actorId ?? null],
     );
     return { row, result: 'created', messages: warnings, summary, targetId: created.id };
+  }
+
+  /** Abas de controle → public.sheet_records. A mesma linha da planilha nunca entra duas vezes. */
+  private async runControls(client: pg.PoolClient, batch: { file_hash: string; raw_rows: StoredSheet[] }, batchId: string, actorId?: string): Promise<ImportReport> {
+    const extraction = extractControls(batch.raw_rows);
+    const {
+      rows: [previous],
+    } = await client.query(`select 1 from public.import_batches where file_hash = $1 and status = 'committed' and kind = 'controls' limit 1`, [batch.file_hash]);
+    const report: ImportReport = {
+      totals: { total: 0, created: 0, updated: 0, ignored: 0, protected: 0, error: 0 },
+      rows: [],
+      unmapped_values: { payment_status: [], production_status: [] },
+      unlinked_customers: [],
+      file_already_imported: Boolean(previous),
+      sheets: extraction.sheets,
+    };
+    const add = (outcome: Omit<RowOutcome, 'targetId'>) => {
+      report.totals.total += 1;
+      report.totals[outcome.result] += 1;
+      report.rows.push(outcome);
+    };
+    const occurrences = new Map<string, number>();
+
+    for (const record of extraction.records) {
+      const base = `ctl|${record.book}|${JSON.stringify(record.data)}`;
+      const occurrence = (occurrences.get(base) ?? 0) + 1;
+      occurrences.set(base, occurrence);
+      const importKey = createHash('sha256').update(`${base}|${occurrence}`).digest('hex');
+      const label = Object.values(record.data).filter((v) => typeof v === 'string' && v).slice(0, 3).join(' · ');
+      const summary = { aba: record.sheet, registro: label };
+      await client.query('savepoint import_row');
+      try {
+        const { rowCount } = await client.query(
+          `insert into public.sheet_records (book, data, import_key, import_batch_id, created_by) values ($1, $2, $3, $4, $5)
+           on conflict (import_key) do nothing`,
+          [record.book, JSON.stringify(record.data), importKey, batchId, actorId ?? null],
+        );
+        await client.query('release savepoint import_row');
+        add(rowCount ? { row: record.row, result: 'created', messages: [], summary } : { row: record.row, result: 'ignored', messages: ['Já importado.'], summary });
+      } catch (error) {
+        await client.query('rollback to savepoint import_row');
+        add({ row: record.row, result: 'error', messages: [(error as Error).message], summary });
+      }
+    }
+
+    // R$/ml de custo (aba Vendas - DesAra) nas vendas importadas que ainda não têm
+    let missingSales = 0;
+    for (const hint of extraction.costHints) {
+      const { rowCount } = await client.query(
+        `update public.stock_items s set cost_per_ml_cents = $1
+           from public.customers c
+          where c.id = s.customer_id and s.cost_per_ml_cents is null
+            and c.normalized_name = public.normalize_name($2)
+            and s.sale_date is not distinct from $3::date
+            and public.normalize_name(s.product_name) = public.normalize_name($4)
+            and ($5::numeric is null or s.volume_ml = $5::numeric)`,
+        [hint.costPerMlCents, hint.customer, hint.date, hint.product, hint.volume],
+      );
+      const summary = { aba: hint.sheet, registro: `${hint.customer} · ${hint.product}` };
+      if (rowCount) add({ row: hint.row, result: 'updated', messages: ['R$/ml de custo preenchido na venda.'], summary });
+      else missingSales += 1;
+    }
+    if (missingSales) {
+      add({
+        row: 0,
+        result: 'ignored',
+        messages: [`${missingSales} linhas da aba Vendas - DesAra sem venda correspondente (ou já com R$/ml de custo). Importe a aba VENDAS antes para aproveitar o custo.`],
+        summary: { aba: 'Vendas - DesAra', registro: 'R$/ml de custo' },
+      });
+    }
+
+    if (extraction.nichoMetaCents !== null) {
+      const { rowCount } = await client.query(`update public.settings set value = $2, updated_by = $3, updated_at = now() where key = $1 and value <> $2`, [
+        'controles.nicho_meta_cents',
+        JSON.stringify(extraction.nichoMetaCents),
+        actorId ?? null,
+      ]);
+      add({
+        row: 0,
+        result: rowCount ? 'updated' : 'ignored',
+        messages: [rowCount ? 'Meta da Programação Nicho atualizada.' : 'Meta da Programação Nicho já era a mesma.'],
+        summary: { aba: 'Programação Nicho', registro: 'META' },
+      });
+    }
+    return report;
   }
 }

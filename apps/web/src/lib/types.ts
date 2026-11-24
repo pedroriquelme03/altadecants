@@ -50,6 +50,12 @@ export interface StockItem {
   production_status: string;
   sale_date: string | null;
   notes: string | null;
+  price_per_ml_cents: number | null;
+  perfume_type: string | null;
+  apc: boolean;
+  shipping_cost_cents: number | null;
+  cost_per_ml_cents: number | null;
+  charged_on: string | null;
   system_managed: boolean;
   is_reserved: boolean;
   selectable: boolean;
@@ -82,6 +88,11 @@ export interface OrderRow {
   prep_due_at: string | null;
   post_due_at: string | null;
   operational_notes: string | null;
+  items_presented_at: string | null;
+  items_confirmed_at: string | null;
+  rules_accepted_at: string | null;
+  shipping_data_confirmed_at: string | null;
+  freight_approved_at: string | null;
   customer_name: string;
   customer_email: string | null;
   customer_phone: string | null;
