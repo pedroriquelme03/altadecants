@@ -114,7 +114,7 @@ function AdminLayout() {
   const items: PanelNavItem[] = ADMIN_MENU.flatMap((section) =>
     section.items.map((item) => ({ to: item.to, end: item.end, label: item.label, icon: item.icon, section: section.title, badge: item.badge ? badges[item.badge] : undefined })),
   );
-  return <PanelLayout title="Administração" items={items} allowThemeChoice />;
+  return <PanelLayout title="Administração" items={items} themeChoice="panel" />;
 }
 
 export default function App() {

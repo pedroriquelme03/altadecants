@@ -12,6 +12,7 @@ import { useOrderDetail, useOrderInvalidate, useOrders } from '@/features/orders
 import { AddressPanel, FreightBreakdown, OrderHistory, OrderItemsTable, OrderTimeline } from '@/features/orders/parts';
 import { useAuth } from '@/lib/auth';
 import { must, rpc, supabase } from '@/lib/client';
+import { downloadCsv } from '@/lib/csv';
 import { useSettings } from '@/lib/settings';
 import type { OrderItem, OrderRow } from '@/lib/types';
 
@@ -455,10 +456,6 @@ function AdminOrderActions({ order, onDone }: { order: OrderRow; onDone: () => P
   );
 }
 
-function csvCell(value: string | number | null | undefined) {
-  return `"${String(value ?? '').replaceAll('"', '""')}"`;
-}
-
 function downloadSheetRow(
   order: OrderRow,
   items: OrderItem[],
@@ -507,13 +504,7 @@ function downloadSheetRow(
     order.company_share_cents === null ? '' : formatMoney(order.company_share_cents),
     order.tracking_code ?? '',
   ];
-  const csv = `\uFEFF${[headers, row].map((line) => line.map(csvCell).join(';')).join('\n')}`;
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${order.number}-planilha.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
+  downloadCsv(`${order.number}-planilha.csv`, headers, [row]);
 }
 
 export function OrderWorkbenchPage({ base }: { base: string }) {

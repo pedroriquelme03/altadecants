@@ -907,12 +907,16 @@ Fase 1 ─▶ validação com o cliente (17) ─▶ Fase 2 ─┬─▶ Fase 3 �
 - [ ] Testes de banco da seção 16.1 passando
 
 ### Fase 3 — Componentes globais e padronização
-- [ ] `usePagedQuery` e `DataTablePagination`
-- [ ] `useRowSelection`, `SelectAllCheckbox`, `BulkActionBar`
-- [ ] `DataTable` com variante em cartões
-- [ ] Correção de `dialog.tsx` e `alert-dialog.tsx`; limpeza dos seis modais
-- [ ] Modo claro/escuro (mecanismo e paleta)
-- [ ] Revisão de responsividade
+- [x] `usePagination`/`usePagedQuery` (página na URL, `.range()` + contagem exata) e `DataTablePagination`
+- [x] `useRowSelection` (sobrevive à troca de página, limpa ao mudar filtro), `SelectAllCheckbox` (estado parcial), `BulkActionBar`
+- [x] `DataTable` com variante em cartões abaixo de 768 px
+- [x] Correção de `dialog.tsx` e `alert-dialog.tsx`; limpeza dos cinco modais com rolagem manual; JSON da Auditoria quebra linha
+- [x] Modo claro/escuro do portal (tema "Claro" = Clássico em cores claras; paleta **[VALIDAR]**, item 23)
+- [x] Helper único de CSV (`lib/csv.ts`), usado também pelas duas exportações que já existiam
+- [x] Piloto aplicado em Admin → E-mails e Admin → Auditoria (paginação, seleção, exportação CSV dos selecionados)
+- [x] Emulador local (`dev:stack`) passou a aceitar `offset` e `Prefer: count=exact`, como o Supabase real
+- [ ] Revisão de responsividade das demais telas (acompanha a aplicação dos componentes nas Fases 4–6)
+- [ ] Teste intermitente: limpeza do PostgreSQL embutido falha com `EBUSY` no Windows depois que os testes passam (`apps/api/test/support/db.ts`)
 
 ### Fase 4 — Cadastro e aprovação
 - [ ] Signup confirmado + status `pending_approval`

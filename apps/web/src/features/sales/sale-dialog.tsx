@@ -39,7 +39,7 @@ interface SaleDialogProps {
 export function SaleDialog({ item, customers, history = [], open, onOpenChange, onSaved }: SaleDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="display text-2xl">{item ? 'Editar venda' : 'Nova venda'}</DialogTitle>
         </DialogHeader>

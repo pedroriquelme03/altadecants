@@ -102,7 +102,7 @@ export function PortalLayout() {
     { to: '/portal/notificacoes', label: 'Notificações', icon: Bell, badge: unread },
     { to: '/portal/como-usar', label: 'Como usar', icon: BookOpen },
   ];
-  return <PanelLayout title="Portal do cliente" items={items} footer={<WhatsappButton href={whatsapp} label="Falar com Envios" className="w-full" />} />;
+  return <PanelLayout title="Portal do cliente" items={items} themeChoice="scheme" footer={<WhatsappButton href={whatsapp} label="Falar com Envios" className="w-full" />} />;
 }
 
 function useMyStock() {
@@ -338,7 +338,7 @@ function AddressChangeDialog({ current, trigger }: { current: Address | null | u
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle className="display text-2xl">Solicitar alteração de endereço</DialogTitle>
           <DialogDescription>A alteração passa por aprovação. Enquanto isso, envios em andamento ficam retidos e novas solicitações aguardam a decisão.</DialogDescription>

@@ -53,6 +53,42 @@
  * Mesma estrutura do Clássico: mudam só cores, fontes e arredondamento.
  */
 
+/*
+ * Claro: o Clássico em versão clara (modo claro do portal do cliente).
+ * Mantém fontes e cantos retos do Clássico; só as cores mudam (base do Marfim, com o ouro da marca).
+ */
+:root[data-panel-theme="claro"] {
+  color-scheme: light;
+  --background: #fbf9f4;
+  --foreground: #2a2215;
+  --card: #ffffff;
+  --card-foreground: #2a2215;
+  --popover: #ffffff;
+  --popover-foreground: #2a2215;
+  --primary: #9c7408;
+  --primary-foreground: #ffffff;
+  --secondary: #f3ecdc;
+  --secondary-foreground: #2a2215;
+  --muted: #f4efe3;
+  --muted-foreground: #6f6553;
+  --accent: #f6ecd2;
+  --accent-foreground: #5c4505;
+  --destructive: #b4412b;
+  --destructive-foreground: #ffffff;
+  --border: #e8e0cd;
+  --input: #ddd3bc;
+  --ring: #9c7408;
+  --success: #3f7d3f;
+  --warning: #a36a00;
+  --gold-light: #6b4f05;
+  --sidebar: #f5f0e4;
+  --chart-1: #9c7408;
+  --chart-2: #d9b44a;
+  --chart-3: #5c4505;
+  --chart-4: #b3a68a;
+  --chart-5: #3f7d3f;
+}
+
 /* Marfim: branco quente com ocre (amarelo escuro) */
 :root[data-panel-theme="marfim"] {
   color-scheme: light;
@@ -258,7 +294,7 @@
    * Clássico é reto. Aqui elas ganham o raio do tema. Fica na camada components, então qualquer
    * utilitário rounded-* explícito continua valendo.
    */
-  :root[data-panel-theme] .border:not(table, thead, tbody, tr, th, td, hr) {
+  :root[data-panel-theme]:not([data-panel-theme="claro"]) .border:not(table, thead, tbody, tr, th, td, hr) {
     border-radius: var(--r-lg);
   }
 
@@ -292,11 +328,11 @@
 }
 
 /* Menu do painel nos temas arredondados: item em pílula, sem a barra lateral reta do Clássico. */
-:root[data-panel-theme] nav[aria-label="Painel"] a {
+:root[data-panel-theme]:not([data-panel-theme="claro"]) nav[aria-label="Painel"] a {
   border-left-width: 0;
   border-radius: var(--r-md);
 }
-:root[data-panel-theme] nav[aria-label="Painel"] a[aria-current="page"] {
+:root[data-panel-theme]:not([data-panel-theme="claro"]) nav[aria-label="Painel"] a[aria-current="page"] {
   font-weight: 600;
 }
 

@@ -232,7 +232,7 @@ function BookView({ book }: { book: Book }) {
       </QueryState>
 
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-xl">
+        <DialogContent className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle className="display text-2xl">
               {editing === 'new' ? 'Novo registro' : 'Editar registro'} · {book.title}

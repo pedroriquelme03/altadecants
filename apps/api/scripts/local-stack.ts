@@ -204,8 +204,10 @@ async function restTable(request: IncomingMessage, url: URL, table: string, body
   const accept = request.headers.accept ?? '';
   const prefer = String(request.headers.prefer ?? '');
 
-  return withClaims(claims, async (client) => {
+  return withClaims(claims, async (client): Promise<{ status: number; json: unknown; headers?: Record<string, string> }> => {
     let rows: unknown[];
+    // Como no PostgREST: "Prefer: count=exact" devolve o total em Content-Range (paginação).
+    let contentRange: string | undefined;
     if (method === 'GET' || method === 'HEAD') {
       const where = whereSql(params, values);
       const order = params.get('order')
@@ -219,9 +221,15 @@ async function restTable(request: IncomingMessage, url: URL, table: string, body
             .join(', ')}`
         : '';
       const limit = params.get('limit') ? `limit ${Number(params.get('limit'))}` : '';
+      const offsetValue = Number(params.get('offset') ?? 0) || 0;
+      const offset = offsetValue > 0 ? `offset ${offsetValue}` : '';
       const columns = await columnsSql(parts, table, alias);
-      const sql = `select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) as rows from (select ${columns} from public.${ident(table)} ${alias} ${where} ${order} ${limit}) r`;
+      const sql = `select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) as rows from (select ${columns} from public.${ident(table)} ${alias} ${where} ${order} ${limit} ${offset}) r`;
       rows = (await client.query(sql, values)).rows[0].rows;
+      if (prefer.includes('count=exact')) {
+        const total = Number((await client.query(`select count(*) as n from public.${ident(table)} ${alias} ${where}`, values)).rows[0].n);
+        contentRange = rows.length ? `${offsetValue}-${offsetValue + rows.length - 1}/${total}` : `*/${total}`;
+      }
     } else if (method === 'POST') {
       const list = Array.isArray(body) ? body : [body];
       rows = [];
@@ -242,12 +250,14 @@ async function restTable(request: IncomingMessage, url: URL, table: string, body
       rows = (await client.query(`delete from public.${ident(table)} ${whereSql(params, values)} returning *`, values)).rows;
     } else throw new Error('Método não suportado');
 
+    const headers = contentRange ? { 'Content-Range': contentRange } : undefined;
+    if (method === 'HEAD') return { status: 200, json: null, headers };
     if (method !== 'GET' && !prefer.includes('return=representation')) return { status: method === 'POST' ? 201 : 204, json: null };
     if (accept.includes('vnd.pgrst.object')) {
       if ((rows as unknown[]).length !== 1) return { status: 406, json: { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned', details: `Results contain ${(rows as unknown[]).length} rows` } };
       return { status: 200, json: (rows as unknown[])[0] };
     }
-    return { status: method === 'POST' ? 201 : 200, json: rows };
+    return { status: method === 'POST' ? 201 : 200, json: rows, headers };
   });
 }
 
@@ -373,6 +383,7 @@ createServer(async (request, response) => {
   response.setHeader('Access-Control-Allow-Origin', '*');
   response.setHeader('Access-Control-Allow-Headers', '*');
   response.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS,HEAD');
+  response.setHeader('Access-Control-Expose-Headers', 'Content-Range');
   if (request.method === 'OPTIONS') return send(response, 204, null);
 
   const url = new URL(request.url!, `http://localhost:${HTTP_PORT}`);
@@ -404,8 +415,8 @@ createServer(async (request, response) => {
       return send(response, status, json);
     }
     if (url.pathname.startsWith('/rest/v1/')) {
-      const { status, json } = await restTable(request, url, url.pathname.split('/').pop()!, body, claims);
-      return send(response, status, json);
+      const { status, json, headers } = await restTable(request, url, url.pathname.split('/').pop()!, body, claims);
+      return send(response, status, json, headers);
     }
     return send(response, 404, { message: 'Não encontrado' });
   } catch (error) {

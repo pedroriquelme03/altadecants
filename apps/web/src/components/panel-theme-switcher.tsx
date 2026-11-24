@@ -1,10 +1,10 @@
-import { Check, Palette } from 'lucide-react';
+import { Check, Moon, Palette, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { PANEL_THEMES, usePanelTheme } from '@/lib/panel-theme';
+import { PANEL_THEMES, usePanelTheme, usePortalScheme } from '@/lib/panel-theme';
 import { cn } from '@/lib/utils';
 
-/** Seletor da identidade visual do painel (cores, fontes e arredondamento). */
+/** Seletor da identidade visual do painel da administração (cores, fontes e arredondamento). */
 export function PanelThemeSwitcher({ className }: { className?: string }) {
   const [theme, setTheme] = usePanelTheme();
   const current = PANEL_THEMES.find((option) => option.id === theme);
@@ -35,5 +35,23 @@ export function PanelThemeSwitcher({ className }: { className?: string }) {
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** Alternância claro/escuro do portal do cliente (única personalização permitida). */
+export function SchemeToggle({ className }: { className?: string }) {
+  const [scheme, setScheme] = usePortalScheme();
+  const toLight = scheme === 'dark';
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={cn('text-muted-foreground', className)}
+      onClick={() => setScheme(toLight ? 'light' : 'dark')}
+      aria-label={toLight ? 'Usar tema claro' : 'Usar tema escuro'}
+    >
+      {toLight ? <Sun className="size-4" /> : <Moon className="size-4" />}
+      <span>{toLight ? 'Tema claro' : 'Tema escuro'}</span>
+    </Button>
   );
 }

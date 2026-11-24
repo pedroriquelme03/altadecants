@@ -3,6 +3,7 @@
   "configurations": [
     { "name": "local-stack", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev:stack"], "port": 54321 },
     { "name": "api", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "-w", "@alta/api"], "port": 3001 },
-    { "name": "web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "-w", "@alta/web"], "port": 5173 }
+    { "name": "web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "-w", "@alta/web"], "port": 5173 },
+    { "name": "web-local", "runtimeExecutable": "node", "runtimeArgs": ["--env-file=.local-stack/keys.env", "node_modules/vite/bin/vite.js", "apps/web", "--port", "5174", "--strictPort"], "port": 5174 }
   ]
 }

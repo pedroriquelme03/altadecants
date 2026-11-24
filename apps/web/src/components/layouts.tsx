@@ -3,12 +3,12 @@ import { ChevronDown, LogOut, Menu, MessageCircle } from 'lucide-react';
 import { type ReactNode, Suspense, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Logo, MlRuler } from '@/components/brand';
-import { PanelThemeSwitcher } from '@/components/panel-theme-switcher';
+import { PanelThemeSwitcher, SchemeToggle } from '@/components/panel-theme-switcher';
 import { LoadingState } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { homeFor, useAuth } from '@/lib/auth';
-import { useApplyPanelTheme } from '@/lib/panel-theme';
+import { PORTAL_THEME, useApplyPanelTheme, usePanelTheme, usePortalScheme } from '@/lib/panel-theme';
 import { useSettings, whatsappLink } from '@/lib/settings';
 import { cn } from '@/lib/utils';
 
@@ -292,13 +292,18 @@ interface PanelLayoutProps {
   title: string;
   items: PanelNavItem[];
   footer?: ReactNode;
-  /** Permite escolher a identidade visual do painel (preferência salva no navegador). */
-  allowThemeChoice?: boolean;
+  /**
+   * Personalização visual salva no navegador: 'panel' escolhe entre os temas da administração;
+   * 'scheme' só alterna claro/escuro (portal do cliente). Sem valor, fica no Clássico.
+   */
+  themeChoice?: 'panel' | 'scheme';
 }
 
 /** Estrutura compartilhada por portal, operação e administração. */
-export function PanelLayout({ title, items, footer, allowThemeChoice = false }: PanelLayoutProps) {
-  useApplyPanelTheme(allowThemeChoice);
+export function PanelLayout({ title, items, footer, themeChoice }: PanelLayoutProps) {
+  const [panelTheme] = usePanelTheme();
+  const [portalScheme] = usePortalScheme();
+  useApplyPanelTheme(themeChoice === 'panel' ? panelTheme : themeChoice === 'scheme' ? PORTAL_THEME[portalScheme] : null);
   const { signOut, profile, customer } = useAuth();
   const [open, setOpen] = useState(false);
   const location = useLocation();
@@ -315,7 +320,8 @@ export function PanelLayout({ title, items, footer, allowThemeChoice = false }: 
       </div>
       <div className="mt-auto space-y-3">
         {footer}
-        {allowThemeChoice && <PanelThemeSwitcher className="-ml-2" />}
+        {themeChoice === 'panel' && <PanelThemeSwitcher className="-ml-2" />}
+        {themeChoice === 'scheme' && <SchemeToggle className="-ml-2" />}
         <div className="border-t pt-3">
           <p className="truncate text-sm">{name}</p>
           <button onClick={() => void signOut()} className="mt-1 inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground">

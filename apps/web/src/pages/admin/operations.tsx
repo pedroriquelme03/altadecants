@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useOverview } from '@/features/admin/overview';
 import { SaleDialog } from '@/features/sales/sale-dialog';
 import { must, rpc, supabase } from '@/lib/client';
+import { downloadCsv } from '@/lib/csv';
 import type { Address, Customer, StockItem } from '@/lib/types';
 
 
@@ -103,7 +104,7 @@ function MovementsDialog({ item, onClose, onChanged }: { item: StockItem | null;
   const retained = query.data?.reservations.find((r) => r.status === 'active' && r.order.status === 'cancelled');
   return (
     <Dialog open={Boolean(item)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="display text-2xl">Histórico — {item?.product_name}</DialogTitle>
         </DialogHeader>
@@ -586,16 +587,11 @@ export function FinancePage() {
 
   function exportCsv() {
     const rows = charges.data ?? [];
-    const header = 'pedido;situacao;meio;valor;pago;taxa;pago_em\n';
-    const body = rows
-      .map((c) => [c.order.number, CHARGE_STATUS_LABEL[c.status], c.capture_method ?? '', (c.amount_cents / 100).toFixed(2), c.paid_amount_cents !== null ? (c.paid_amount_cents / 100).toFixed(2) : '', (c.fee_cents / 100).toFixed(2), c.paid_at ?? ''].join(';'))
-      .join('\n');
-    const url = URL.createObjectURL(new Blob([`﻿${header}${body}`], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `fretes-${from}-a-${to}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(
+      `fretes-${from}-a-${to}.csv`,
+      ['pedido', 'situacao', 'meio', 'valor', 'pago', 'taxa', 'pago_em'],
+      rows.map((c) => [c.order.number, CHARGE_STATUS_LABEL[c.status], c.capture_method ?? '', (c.amount_cents / 100).toFixed(2), c.paid_amount_cents !== null ? (c.paid_amount_cents / 100).toFixed(2) : '', (c.fee_cents / 100).toFixed(2), c.paid_at ?? '']),
+    );
   }
 
   return (
