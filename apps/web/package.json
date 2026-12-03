@@ -32,6 +32,10 @@
     "tw-animate-css": "^1.3.0",
     "zod": "^4.0.0"
   },
+  "optionalDependencies": {
+    "@tailwindcss/oxide-linux-x64-gnu": "4.3.3",
+    "lightningcss-linux-x64-gnu": "1.32.0"
+  },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",
     "@types/node": "^24.0.0",
