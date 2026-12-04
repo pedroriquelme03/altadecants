@@ -4,6 +4,12 @@ import { createTransport } from './email/service';
 import { createSupabaseGateway } from './lib/auth-gateway';
 import { createPool } from './lib/db';
 import { createPaymentProvider } from './payments/provider';
+// A Vercel (preset Fastify) escolhe como entrypoint o arquivo de nome reconhecido
+// (app/index/server) que importa 'fastify'. A instância é criada em ./app-factory,
+// então importamos o Fastify aqui apenas para marcar este server.mts como o
+// entrypoint detectado. Não remova este import.
+import Fastify from 'fastify';
+void Fastify;
 
 const config = loadConfig();
 const db = createPool(config.DATABASE_URL);
