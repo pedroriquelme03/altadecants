@@ -1,4 +1,4 @@
-import { buildApp } from './app';
+import { buildApp } from './app-factory';
 import { loadConfig } from './config';
 import { createTransport } from './email/service';
 import { createSupabaseGateway } from './lib/auth-gateway';

@@ -3,7 +3,7 @@ import ExcelJS from 'exceljs';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buildApp } from '../src/app';
+import { buildApp } from '../src/app-factory';
 import { loadConfig } from '../src/config';
 import { ConsoleTransport, EmailService } from '../src/email/service';
 import type { AuthGateway } from '../src/lib/auth-gateway';
