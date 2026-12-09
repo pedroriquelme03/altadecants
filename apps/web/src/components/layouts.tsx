@@ -310,7 +310,7 @@ export function PanelLayout({ title, items, footer, themeChoice }: PanelLayoutPr
   const name = customer?.full_name ?? profile?.full_name ?? '';
 
   const sidebar = (
-    <div className="flex h-full flex-col gap-6 p-4">
+    <div data-panel-sidebar className="flex h-full flex-col gap-6 p-4">
       <div>
         <Logo withText={false} className="mb-3" />
         <p className="eyebrow">{title}</p>

@@ -221,6 +221,74 @@
   --chart-5: #2f7a3d;
 }
 
+/*
+ * WordPress: as cores do painel do WP (esquema padrão "Fresh") e a mesma pilha de fontes
+ * do sistema, sem serifa e sem download. O menu lateral é escuro, como no WP (ver abaixo).
+ */
+:root[data-panel-theme="wordpress"] {
+  color-scheme: light;
+  --radius: 0.25rem;
+  --r-xs: 2px;
+  --r-sm: 3px;
+  --r-md: 3px;
+  --r-lg: 4px;
+  --r-xl: 6px;
+  --ff-display: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+  --ff-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+  --ff-mono: Consolas, Monaco, ui-monospace, monospace;
+  --display-weight: 600;
+  --display-tracking: -0.01em;
+  --background: #f0f0f1;
+  --foreground: #1d2327;
+  --card: #ffffff;
+  --card-foreground: #1d2327;
+  --popover: #ffffff;
+  --popover-foreground: #1d2327;
+  --primary: #2271b1;
+  --primary-foreground: #ffffff;
+  --secondary: #f6f7f7;
+  --secondary-foreground: #1d2327;
+  --muted: #f6f7f7;
+  --muted-foreground: #50575e;
+  --accent: #f0f6fc;
+  --accent-foreground: #135e96;
+  --destructive: #d63638;
+  --destructive-foreground: #ffffff;
+  --border: #dcdcde;
+  --input: #8c8f94;
+  --ring: #2271b1;
+  --success: #00a32a;
+  --warning: #996800;
+  --gold-light: #135e96;
+  --sidebar: #1d2327;
+  --chart-1: #2271b1;
+  --chart-2: #72aee6;
+  --chart-3: #135e96;
+  --chart-4: #a7aaad;
+  --chart-5: #00a32a;
+}
+
+/* Menu lateral escuro do WP: as cores mudam só dentro da barra; item ativo em azul, passar o mouse em #72aee6. */
+:root[data-panel-theme="wordpress"] [data-panel-sidebar] {
+  background: var(--sidebar);
+  --foreground: #ffffff;
+  --muted: #2c3338;
+  --muted-foreground: #c3c4c7;
+  --accent: #2271b1;
+  --gold-light: #ffffff;
+  --primary: #72aee6;
+  --primary-foreground: #1d2327;
+  --border: #3c434a;
+  color: #f0f0f1;
+}
+:root[data-panel-theme="wordpress"] [data-panel-sidebar] nav[aria-label="Painel"] a:hover {
+  color: #72aee6;
+}
+:root[data-panel-theme="wordpress"] [data-panel-sidebar] nav[aria-label="Painel"] a[aria-current="page"],
+:root[data-panel-theme="wordpress"] [data-panel-sidebar] nav[aria-label="Painel"] a[aria-current="page"]:hover {
+  color: #ffffff;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

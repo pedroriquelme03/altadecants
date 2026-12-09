@@ -5,9 +5,9 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
  * Os valores de cada tema ficam em index.css, em :root[data-panel-theme="…"].
  * "claro" é a versão clara do Clássico, usada pelo modo claro do portal do cliente.
  */
-export type PanelTheme = 'classico' | 'claro' | 'marfim' | 'salvia' | 'chumbo';
+export type PanelTheme = 'classico' | 'claro' | 'marfim' | 'salvia' | 'chumbo' | 'wordpress';
 
-const SCHEME_OF: Record<PanelTheme, 'dark' | 'light'> = { classico: 'dark', claro: 'light', marfim: 'light', salvia: 'light', chumbo: 'light' };
+const SCHEME_OF: Record<PanelTheme, 'dark' | 'light'> = { classico: 'dark', claro: 'light', marfim: 'light', salvia: 'light', chumbo: 'light', wordpress: 'light' };
 
 /** Temas oferecidos no seletor da administração. */
 export const PANEL_THEMES: { id: PanelTheme; label: string; description: string; swatches: [string, string, string] }[] = [
@@ -15,6 +15,7 @@ export const PANEL_THEMES: { id: PanelTheme; label: string; description: string;
   { id: 'marfim', label: 'Marfim', description: 'Branco e ocre, arredondado', swatches: ['#fbf9f4', '#9c7408', '#3a2f17'] },
   { id: 'salvia', label: 'Sálvia', description: 'Branco e verde, arredondado', swatches: ['#f7faf7', '#2f6f4e', '#173323'] },
   { id: 'chumbo', label: 'Chumbo', description: 'Branco e grafite, arredondado', swatches: ['#f6f7f8', '#3b4148', '#111418'] },
+  { id: 'wordpress', label: 'WordPress', description: 'Cores do painel do WP, sem serifa', swatches: ['#f0f0f1', '#2271b1', '#1d2327'] },
 ];
 
 /** Portal do cliente: um único layout, só claro ou escuro. */
