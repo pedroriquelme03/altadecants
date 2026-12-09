@@ -7,7 +7,13 @@
     },
     "web": {
       "root": "apps/web",
-      "framework": "vite"
+      "framework": "vite",
+      "rewrites": [
+        {
+          "source": "/(.*)",
+          "destination": "/index.html"
+        }
+      ]
     }
   },
   "rewrites": [
@@ -21,13 +27,6 @@
       "source": "/health",
       "destination": {
         "service": "api"
-      }
-    },
-    {
-      "source": "/((?!assets/)[^.]*)",
-      "destination": {
-        "service": "web",
-        "path": "/index.html"
       }
     },
     {
