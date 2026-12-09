@@ -21,7 +21,7 @@
     "db:push": "supabase db push",
     "seed:dev": "tsx scripts/seed-dev.ts",
     "bootstrap:admin": "npm run bootstrap:admin -w @alta/api --",
-    "dev:stack": "tsx apps/api/scripts/local-stack.ts"
+    "dev:stack": "tsx apps/api/scripts/local-stack.mts"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",
