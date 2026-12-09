@@ -434,8 +434,12 @@ describe('importador', () => {
   };
   const headers = ['Data', 'Cliente', 'Perfume', 'Valor por ml', 'Quantidade', 'Valor total', 'Pagamento', 'Status'];
 
+  // Mesmas linhas, mesmos bytes: o ExcelJS grava a hora no arquivo, e o reenvio do mesmo arquivo é detectado pelo hash.
+  const buffers = new Map<string, Buffer>();
   async function upload(rows: unknown[][]) {
-    const buffer = await sheetBuffer([headers, ...rows]);
+    const key = JSON.stringify(rows);
+    const buffer = buffers.get(key) ?? (await sheetBuffer([headers, ...rows]));
+    buffers.set(key, buffer);
     const form = multipart(buffer, 'vendas.xlsx');
     const res = await app.inject({ method: 'POST', url: '/api/admin/imports', headers: { ...bearer(adminToken), ...form.headers }, payload: form.payload });
     expect(res.statusCode).toBe(201);
