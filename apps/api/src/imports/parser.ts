@@ -13,9 +13,16 @@ export interface ParsedSheet {
 
 function cellText(value: ExcelJS.CellValue): string {
   if (value === null || value === undefined) return '';
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (value instanceof Date) {
+    // Hora pura no Excel vira 30/12/1899 + horário: devolve só HH:MM.
+    if (value.getUTCFullYear() < 1900) return value.toISOString().slice(11, 16);
+    return value.toISOString().slice(0, 10);
+  }
   if (typeof value === 'object') {
-    if ('result' in value) return cellText(value.result as ExcelJS.CellValue);
+    if ('result' in value || 'formula' in value || 'sharedFormula' in value) {
+      // Fórmula sem valor calculado salvo no arquivo: trata como célula vazia.
+      return cellText(((value as { result?: unknown }).result ?? null) as ExcelJS.CellValue);
+    }
     if ('richText' in value) return value.richText.map((part) => part.text).join('');
     if ('text' in value) return String(value.text);
     if ('error' in value) return '';

@@ -12,8 +12,9 @@ import { useOrderDetail, useOrderInvalidate, useOrders } from '@/features/orders
 import { AddressPanel, FreightBreakdown, OrderHistory, OrderItemsTable, OrderTimeline } from '@/features/orders/parts';
 import { useAuth } from '@/lib/auth';
 import { must, rpc, supabase } from '@/lib/client';
+import { downloadCsv } from '@/lib/csv';
 import { useSettings } from '@/lib/settings';
-import type { OrderRow } from '@/lib/types';
+import type { OrderItem, OrderRow } from '@/lib/types';
 
 /** Ordem da fila operacional: ação mais urgente primeiro, e pedidos mais antigos no topo. */
 const QUEUE_PRIORITY: Record<OrderStatus, number> = {
@@ -233,9 +234,9 @@ function QuoteForm({ order, onDone }: { order: OrderRow; onDone: () => Promise<u
       </dl>
       {error && <p className="text-sm text-destructive">{error}</p>}
       <SubmitButton type="submit" pending={pending} disabled={cents <= 0}>
-        Disponibilizar cobrança ao cliente
+        Enviar frete para aprovação
       </SubmitButton>
-      <p className="text-xs text-muted-foreground">O prazo de {settings.number('payment.window_hours', 48)} horas começa agora, e o cliente recebe o aviso por e-mail.</p>
+      <p className="text-xs text-muted-foreground">O cliente aprova peso e valor. O prazo de {settings.number('payment.window_hours', 48)} horas para pagar só começa depois dessa aprovação.</p>
     </form>
   );
 }
@@ -243,9 +244,31 @@ function QuoteForm({ order, onDone }: { order: OrderRow; onDone: () => Promise<u
 function NextStep({ order, onDone, box }: { order: OrderRow; box: ReturnType<typeof useOpsExtras>['data'] extends infer T ? (T extends { box: infer B } ? B : null) : null; onDone: () => Promise<unknown> }) {
   switch (order.status) {
     case 'requested':
+      if (!order.items_presented_at) {
+        return (
+          <Panel title="Mostrar itens ao cliente">
+            <p className="mb-3 text-sm text-muted-foreground">Mostre os itens deste pedido e o status de cada um. O cliente confirma o envio antes das regras e dos dados.</p>
+            <SubmitAction label="Mostrar itens e status" action={() => rpc('present_shipment', { p_order: order.id })} onDone={onDone} />
+          </Panel>
+        );
+      }
+      if (!order.items_confirmed_at) {
+        return (
+          <Panel title="Aguardando o cliente">
+            <p className="text-sm text-muted-foreground">Os itens foram mostrados. O próximo passo é a confirmação do cliente, depois as regras e os dados de envio.</p>
+          </Panel>
+        );
+      }
+      if (!order.rules_accepted_at || !order.shipping_data_confirmed_at) {
+        return (
+          <Panel title="Aguardando o cliente">
+            <p className="text-sm text-muted-foreground">{order.rules_accepted_at ? 'Regras aceitas. Falta o cliente enviar os dados do destinatário.' : 'Itens confirmados. O cliente ainda precisa aceitar as regras do envio.'}</p>
+          </Panel>
+        );
+      }
       return (
         <Panel title="Próxima etapa">
-          <p className="mb-3 text-sm text-muted-foreground">Confira os itens e inicie a separação.</p>
+          <p className="mb-3 text-sm text-muted-foreground">Dados recebidos. Inicie a separação para pesar a caixa e cotar na SuperFrete.</p>
           <SubmitAction label="Iniciar separação" action={() => rpc('transition_order', { p_order: order.id, p_to: 'picking' })} onDone={onDone} />
         </Panel>
       );
@@ -258,7 +281,10 @@ function NextStep({ order, onDone, box }: { order: OrderRow; box: ReturnType<typ
     case 'awaiting_quote':
       return (
         <>
-          <Panel title="Registrar cotação">
+          <Panel title={order.freight_total_cents !== null && !order.freight_approved_at ? 'Cotação enviada' : 'Registrar cotação'}>
+            {order.freight_total_cents !== null && !order.freight_approved_at && (
+              <p className="mb-3 text-sm text-muted-foreground">O cliente recebeu peso, medidas e valor. O pagamento só abre depois da aprovação.</p>
+            )}
             {box ? <QuoteForm order={order} onDone={onDone} /> : <p className="text-sm text-warning">Registre a embalagem antes de cotar.</p>}
           </Panel>
           <Panel title="Embalagem">
@@ -285,7 +311,7 @@ function NextStep({ order, onDone, box }: { order: OrderRow; box: ReturnType<typ
             <p className="text-sm text-warning">Alteração de endereço em análise. A etiqueta fica bloqueada até a decisão da administração.</p>
           ) : (
             <>
-              <p className="mb-3 text-sm text-muted-foreground">Pagamento confirmado. Emita a etiqueta na SuperFrete e registre aqui.</p>
+              <p className="mb-3 text-sm text-muted-foreground">Pagamento confirmado. Emita a etiqueta e leve a caixa aos Correios. A baixa no estoque e o código de rastreio saem quando a postagem for registrada.</p>
               <ActionDialog
                 trigger={<Button>Registrar etiqueta</Button>}
                 title="Registrar etiqueta"
@@ -308,7 +334,7 @@ function NextStep({ order, onDone, box }: { order: OrderRow; box: ReturnType<typ
     case 'label_issued':
       return (
         <Panel title="Registrar postagem">
-          <p className="mb-3 text-sm text-muted-foreground">Depois de entregar a caixa aos Correios, informe o código de rastreio. O cliente é avisado por e-mail.</p>
+          <p className="mb-3 text-sm text-muted-foreground">Depois de entregar a caixa aos Correios, informe o rastreio. O estoque recebe baixa e o cliente recebe o código.</p>
           <ActionDialog
             trigger={<Button>Registrar postagem</Button>}
             title="Registrar postagem"
@@ -430,6 +456,57 @@ function AdminOrderActions({ order, onDone }: { order: OrderRow; onDone: () => P
   );
 }
 
+function downloadSheetRow(
+  order: OrderRow,
+  items: OrderItem[],
+  box: { weight_grams: number; length_cm: number; width_cm: number; height_cm: number },
+) {
+  const address = order.address_snapshot;
+  const headers = [
+    'Pedido',
+    'Cliente',
+    'CPF',
+    'Itens',
+    'Valor dos produtos',
+    'Destinatário',
+    'CEP',
+    'Endereço',
+    'Cidade',
+    'UF',
+    'Peso (g)',
+    'Comprimento (cm)',
+    'Largura (cm)',
+    'Altura (cm)',
+    'Serviço',
+    'Frete total',
+    'Parte do cliente',
+    'Subsídio',
+    'Rastreio',
+  ];
+  const row = [
+    order.number,
+    order.customer_name,
+    order.customer_cpf_masked ?? '',
+    items.map((item) => `${item.product_name}${item.volume_ml ? ` ${item.volume_ml} ml` : ''} x${item.quantity}`).join('; '),
+    formatMoney(order.items_total_cents),
+    address?.recipient_name ?? '',
+    address?.cep ?? '',
+    address?.street ? `${address.street}, ${address.number}${address.complement ? ` ${address.complement}` : ''} - ${address.neighborhood}` : '',
+    address?.city ?? '',
+    address?.state ?? '',
+    box.weight_grams,
+    box.length_cm,
+    box.width_cm,
+    box.height_cm,
+    order.carrier_service ?? '',
+    order.freight_total_cents === null ? '' : formatMoney(order.freight_total_cents),
+    order.customer_share_cents === null ? '' : formatMoney(order.customer_share_cents),
+    order.company_share_cents === null ? '' : formatMoney(order.company_share_cents),
+    order.tracking_code ?? '',
+  ];
+  downloadCsv(`${order.number}-planilha.csv`, headers, [row]);
+}
+
 export function OrderWorkbenchPage({ base }: { base: string }) {
   const { id = '' } = useParams();
   const { profile } = useAuth();
@@ -477,6 +554,16 @@ export function OrderWorkbenchPage({ base }: { base: string }) {
           </Panel>
           <Panel title="Frete e pagamento">
             <FreightBreakdown order={order} staff />
+            {order.freight_total_cents !== null && box && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => downloadSheetRow(order, items, box)}
+              >
+                Exportar linha da planilha
+              </Button>
+            )}
             {charges.length > 0 && (
               <div className="mt-4 overflow-x-auto">
                 <Table>

@@ -215,11 +215,19 @@ describe('pagamentos pela API', () => {
     const c = await createCustomer(pool);
     const item = await createStock(pool, c.customerId);
     const order = await asUser(pool, c.userId, async (client) => (await client.query(`select * from public.request_shipment($1::uuid[], true, false, $2)`, [[item], randomUUID()])).rows[0]);
+    const address = { recipient_name: 'Cliente Teste', cep: '01001000', street: 'Praça da Sé', number: '1', neighborhood: 'Sé', city: 'São Paulo', state: 'SP' };
+    await asUser(pool, operator, (client) => client.query(`select public.present_shipment($1)`, [order.id]));
+    await asUser(pool, c.userId, async (client) => {
+      await client.query(`select public.confirm_shipment_items($1)`, [order.id]);
+      await client.query(`select public.accept_shipment_rules($1, true)`, [order.id]);
+      await client.query(`select public.confirm_shipping_data($1, $2)`, [order.id, address]);
+    });
     await asUser(pool, operator, async (client) => {
       await client.query(`select public.transition_order($1, 'picking')`, [order.id]);
       await client.query(`select public.register_box($1, 500, 20, 15, 10)`, [order.id]);
       await client.query(`select public.publish_quote($1, 5000, 'PAC')`, [order.id]);
     });
+    await asUser(pool, c.userId, (client) => client.query(`select public.approve_freight($1)`, [order.id]));
     return { c, order, item, token: loginAs(c.userId) };
   }
 

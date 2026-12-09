@@ -1,9 +1,10 @@
 import { formatDateTime, staffSchema } from '@alta/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { Download, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ActionDialog, EmptyState, Field, KeyValue, NativeSelect, PageHeader, Panel, QueryState, SoftBadge, SubmitButton, TextField } from '@/components/common';
+import { BulkActionBar, BulkActionSpacer, type DataColumn, DataTable, DataTablePagination, usePagedQuery, usePagination, useRowSelection } from '@/components/data-table';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -12,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/lib/auth';
 import { api, must, rpc, supabase } from '@/lib/client';
+import { downloadCsv } from '@/lib/csv';
 
 const TEMPLATE_LABEL: Record<string, string> = {
   email_verification: 'Verificação de cadastro',
@@ -25,16 +27,54 @@ const TEMPLATE_LABEL: Record<string, string> = {
   order_posted: 'Postagem e rastreamento',
 };
 
+type EmailRow = { id: string; template: string; to_email: string; subject: string | null; status: string; attempts: number; last_error: string | null; sent_at: string | null; created_at: string };
+
+const EMAIL_STATUS_LABEL: Record<string, string> = { sent: 'Enviado', failed: 'Falha', pending: 'Na fila', sending: 'Enviando', skipped: 'Ignorado' };
+
 export function EmailLogPage() {
   const [status, setStatus] = useState('');
-  const query = useQuery({
-    queryKey: ['emails', status],
-    queryFn: async () => {
-      let q = supabase.from('email_outbox').select('id, template, to_email, subject, status, attempts, last_error, sent_at, created_at').order('created_at', { ascending: false }).limit(300);
-      if (status) q = q.eq('status', status as 'sent');
-      return must(await q) as { id: string; template: string; to_email: string; subject: string | null; status: string; attempts: number; last_error: string | null; sent_at: string | null; created_at: string }[];
-    },
+  const pagination = usePagination({ resetKey: status });
+  const selection = useRowSelection<EmailRow>((row) => row.id, { resetKey: status });
+  const query = usePagedQuery<EmailRow>(['emails', status], pagination, ({ from, to }) => {
+    let q = supabase
+      .from('email_outbox')
+      .select('id, template, to_email, subject, status, attempts, last_error, sent_at, created_at', { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .range(from, to);
+    if (status) q = q.eq('status', status as 'sent');
+    return q;
   });
+  const columns: DataColumn<EmailRow>[] = [
+    {
+      id: 'template',
+      header: 'Mensagem',
+      primary: true,
+      className: 'whitespace-normal',
+      cell: (row) => (
+        <>
+          {TEMPLATE_LABEL[row.template] ?? row.template}
+          {row.last_error && <span className="block max-w-sm truncate text-xs text-destructive" title={row.last_error}>{row.last_error}</span>}
+        </>
+      ),
+    },
+    { id: 'to', header: 'Destinatário', className: 'text-xs', cell: (row) => row.to_email },
+    {
+      id: 'status',
+      header: 'Situação',
+      cell: (row) => <SoftBadge tone={row.status === 'sent' ? 'ok' : row.status === 'failed' ? 'bad' : 'warn'}>{EMAIL_STATUS_LABEL[row.status] ?? row.status}</SoftBadge>,
+    },
+    { id: 'attempts', header: 'Tentativas', className: 'tabular text-right', cell: (row) => row.attempts },
+    { id: 'date', header: 'Data', className: 'tabular text-xs text-muted-foreground', cell: (row) => formatDateTime(row.sent_at ?? row.created_at) },
+  ];
+
+  function exportSelected() {
+    downloadCsv(
+      'emails-selecionados.csv',
+      ['Mensagem', 'Destinatário', 'Assunto', 'Situação', 'Tentativas', 'Erro', 'Criado em', 'Enviado em'],
+      selection.rows.map((row) => [TEMPLATE_LABEL[row.template] ?? row.template, row.to_email, row.subject, EMAIL_STATUS_LABEL[row.status] ?? row.status, row.attempts, row.last_error, formatDateTime(row.created_at), row.sent_at ? formatDateTime(row.sent_at) : '']),
+    );
+  }
+
   return (
     <div>
       <PageHeader title="E-mails enviados" description="Histórico, tentativas e falhas das notificações automáticas." />
@@ -44,39 +84,20 @@ export function EmailLogPage() {
         <option value="pending">Na fila</option>
         <option value="failed">Com falha</option>
       </NativeSelect>
-      <QueryState query={query} empty={<EmptyState title="Nenhum e-mail registrado" />}>
-        {(rows) => (
-          <div className="overflow-x-auto border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Mensagem</TableHead>
-                  <TableHead>Destinatário</TableHead>
-                  <TableHead>Situação</TableHead>
-                  <TableHead className="text-right">Tentativas</TableHead>
-                  <TableHead>Data</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell>
-                      {TEMPLATE_LABEL[row.template] ?? row.template}
-                      {row.last_error && <span className="block max-w-sm truncate text-xs text-destructive" title={row.last_error}>{row.last_error}</span>}
-                    </TableCell>
-                    <TableCell className="text-xs">{row.to_email}</TableCell>
-                    <TableCell>
-                      <SoftBadge tone={row.status === 'sent' ? 'ok' : row.status === 'failed' ? 'bad' : 'warn'}>{row.status === 'sent' ? 'Enviado' : row.status === 'failed' ? 'Falha' : 'Na fila'}</SoftBadge>
-                    </TableCell>
-                    <TableCell className="tabular text-right">{row.attempts}</TableCell>
-                    <TableCell className="tabular text-xs text-muted-foreground">{formatDateTime(row.sent_at ?? row.created_at)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+      <QueryState query={query} isEmpty={(data) => data.total === 0} empty={<EmptyState title="Nenhum e-mail registrado" />}>
+        {(data) => (
+          <>
+            <DataTable rows={data.rows} columns={columns} getRowId={(row) => row.id} selection={selection} rowLabel={(row) => `e-mail para ${row.to_email}`} />
+            <DataTablePagination pagination={pagination} total={data.total} loading={query.isPlaceholderData} itemLabel="e-mails" />
+          </>
         )}
       </QueryState>
+      <BulkActionSpacer active={selection.count > 0} />
+      <BulkActionBar count={selection.count} onClear={selection.clear} itemLabel={['e-mail selecionado', 'e-mails selecionados']}>
+        <Button size="sm" variant="outline" onClick={exportSelected}>
+          <Download className="size-4" /> Exportar CSV
+        </Button>
+      </BulkActionBar>
     </div>
   );
 }
@@ -113,6 +134,7 @@ const ENTITY_LABEL: Record<string, string> = {
   boxes: 'Embalagem',
   settings: 'Configuração',
   import_batches: 'Importação',
+  sheet_records: 'Controle',
 };
 
 const ACTION_LABEL: Record<string, string> = { insert: 'Criação', update: 'Alteração', delete: 'Exclusão', cpf_revealed: 'CPF revelado', import_commit: 'Importação confirmada' };
@@ -121,20 +143,70 @@ export function AuditPage() {
   const [entity, setEntity] = useState('');
   const [search, setSearch] = useState('');
   const [detail, setDetail] = useState<AuditRow | null>(null);
-  const query = useQuery({
-    queryKey: ['audit', entity, search],
-    queryFn: async () => {
-      let q = supabase.from('audit_logs').select('*').order('id', { ascending: false }).limit(300);
-      if (entity) q = q.eq('entity', entity);
-      if (search.trim()) q = q.eq('entity_id', search.trim());
-      return must(await q) as AuditRow[];
-    },
+  const filters = { entity, search: search.trim() };
+  const pagination = usePagination({ resetKey: filters });
+  const selection = useRowSelection<AuditRow>((row) => row.id, { resetKey: filters });
+  const query = usePagedQuery<AuditRow>(['audit', filters], pagination, ({ from, to }) => {
+    let q = supabase.from('audit_logs').select('*', { count: 'exact' }).order('id', { ascending: false }).range(from, to);
+    if (filters.entity) q = q.eq('entity', filters.entity);
+    if (filters.search) q = q.eq('entity_id', filters.search);
+    return q;
   });
   const users = useQuery({
     queryKey: ['audit-users'],
     queryFn: async () => must(await supabase.from('profiles').select('id, full_name')) as { id: string; full_name: string }[],
   });
   const nameOf = (id: string | null) => users.data?.find((u) => u.id === id)?.full_name ?? '';
+
+  const columns: DataColumn<AuditRow>[] = [
+    { id: 'date', header: 'Data', className: 'tabular text-xs whitespace-nowrap text-muted-foreground', cell: (row) => formatDateTime(row.created_at) },
+    {
+      id: 'actor',
+      header: 'Autor',
+      className: 'text-xs',
+      cell: (row) => (
+        <>
+          {nameOf(row.actor_id) || row.actor_role}
+          <span className="block text-muted-foreground">{row.actor_role}</span>
+        </>
+      ),
+    },
+    { id: 'action', header: 'Ação', primary: true, cell: (row) => `${ACTION_LABEL[row.action] ?? row.action} · ${ENTITY_LABEL[row.entity] ?? row.entity}` },
+    {
+      id: 'entity',
+      header: 'Registro',
+      className: 'text-xs',
+      cell: (row) => <span className="tabular block max-w-[12rem] truncate text-muted-foreground">{row.entity_id}</span>,
+    },
+    {
+      id: 'detail',
+      header: <span className="sr-only">Detalhes</span>,
+      mobileLabel: null,
+      cell: (row) => (
+        <Button variant="ghost" size="sm" onClick={() => setDetail(row)}>
+          Detalhes
+        </Button>
+      ),
+    },
+  ];
+
+  function exportSelected() {
+    downloadCsv(
+      'auditoria-selecionados.csv',
+      ['Data', 'Autor', 'Perfil', 'Ação', 'Tipo', 'Registro', 'Antes', 'Depois'],
+      selection.rows.map((row) => [
+        formatDateTime(row.created_at),
+        nameOf(row.actor_id),
+        row.actor_role,
+        ACTION_LABEL[row.action] ?? row.action,
+        ENTITY_LABEL[row.entity] ?? row.entity,
+        row.entity_id,
+        row.before_data ? JSON.stringify(row.before_data) : '',
+        row.after_data ? JSON.stringify(row.after_data) : '',
+      ]),
+    );
+  }
+
   return (
     <div>
       <PageHeader title="Auditoria" description="Quem alterou o quê, quando, com os valores antes e depois." />
@@ -149,46 +221,28 @@ export function AuditPage() {
         </NativeSelect>
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Identificador do registro" aria-label="Identificador do registro" />
       </div>
-      <QueryState query={query} empty={<EmptyState title="Nenhum registro encontrado" />}>
-        {(rows) => (
-          <div className="overflow-x-auto border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Data</TableHead>
-                  <TableHead>Autor</TableHead>
-                  <TableHead>Ação</TableHead>
-                  <TableHead>Registro</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell className="tabular text-xs whitespace-nowrap text-muted-foreground">{formatDateTime(row.created_at)}</TableCell>
-                    <TableCell className="text-xs">
-                      {nameOf(row.actor_id) || row.actor_role}
-                      <span className="block text-muted-foreground">{row.actor_role}</span>
-                    </TableCell>
-                    <TableCell>{ACTION_LABEL[row.action] ?? row.action}</TableCell>
-                    <TableCell className="text-xs">
-                      {ENTITY_LABEL[row.entity] ?? row.entity}
-                      <span className="tabular block max-w-[12rem] truncate text-muted-foreground">{row.entity_id}</span>
-                    </TableCell>
-                    <TableCell>
-                      <Button variant="ghost" size="sm" onClick={() => setDetail(row)}>
-                        Detalhes
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+      <QueryState query={query} isEmpty={(data) => data.total === 0} empty={<EmptyState title="Nenhum registro encontrado" />}>
+        {(data) => (
+          <>
+            <DataTable
+              rows={data.rows}
+              columns={columns}
+              getRowId={(row) => row.id}
+              selection={selection}
+              rowLabel={(row) => `${ACTION_LABEL[row.action] ?? row.action} de ${formatDateTime(row.created_at)}`}
+            />
+            <DataTablePagination pagination={pagination} total={data.total} loading={query.isPlaceholderData} />
+          </>
         )}
       </QueryState>
+      <BulkActionSpacer active={selection.count > 0} />
+      <BulkActionBar count={selection.count} onClear={selection.clear} itemLabel={['registro selecionado', 'registros selecionados']}>
+        <Button size="sm" variant="outline" onClick={exportSelected}>
+          <Download className="size-4" /> Exportar CSV
+        </Button>
+      </BulkActionBar>
       <Dialog open={Boolean(detail)} onOpenChange={(o) => !o && setDetail(null)}>
-        <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle className="display text-2xl">{detail && (ENTITY_LABEL[detail.entity] ?? detail.entity)}</DialogTitle>
           </DialogHeader>
@@ -196,7 +250,8 @@ export function AuditPage() {
             {(['before_data', 'after_data'] as const).map((key) => (
               <div key={key} className="min-w-0">
                 <p className="eyebrow mb-2">{key === 'before_data' ? 'Antes' : 'Depois'}</p>
-                <pre className="tabular overflow-x-auto bg-background p-3 text-xs">{detail?.[key] ? JSON.stringify(detail[key], null, 2) : '—'}</pre>
+                {/* Quebra as linhas longas em vez de criar rolagem horizontal no modal. */}
+                <pre className="tabular max-h-[50svh] overflow-y-auto bg-background p-3 text-xs break-all whitespace-pre-wrap">{detail?.[key] ? JSON.stringify(detail[key], null, 2) : '—'}</pre>
               </div>
             ))}
           </div>
