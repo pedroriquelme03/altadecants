@@ -18,9 +18,13 @@ const schema = z
     SUPABASE_ANON_KEY: z.string().min(1),
     SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
 
-    CPF_HASH_SECRET: z.string().min(32),
-    CPF_ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, 'Use 64 caracteres hexadecimais (32 bytes)'),
-    INTERNAL_JOBS_TOKEN: z.string().min(32),
+    // Opcionais para a API subir; sem eles, cadastro/login por CPF e tarefas externas ficam indisponíveis.
+    CPF_HASH_SECRET: z.string().min(32).optional(),
+    CPF_ENCRYPTION_KEY: z
+      .string()
+      .regex(/^[0-9a-fA-F]{64}$/, 'Use 64 caracteres hexadecimais (32 bytes)')
+      .optional(),
+    INTERNAL_JOBS_TOKEN: z.string().min(32).optional(),
 
     EMAIL_PROVIDER: z.enum(['resend', 'console']).default('console'),
     RESEND_API_KEY: z.string().optional(),
@@ -34,11 +38,10 @@ const schema = z
   })
   .superRefine((env, ctx) => {
     const fail = (message: string) => ctx.addIssue({ code: 'custom', message });
-    if (env.NODE_ENV === 'production') {
-      // Em produção nenhum atalho de desenvolvimento pode ficar ativo.
-      if (env.PAYMENT_PROVIDER === 'sandbox') fail('PAYMENT_PROVIDER=sandbox não é permitido em produção');
-      if (env.EMAIL_PROVIDER === 'console') fail('EMAIL_PROVIDER=console não é permitido em produção');
-    }
+    // Em produção, PAYMENT_PROVIDER=sandbox desliga o pagamento online (ver createPaymentProvider)
+    // e EMAIL_PROVIDER=console só registra os e-mails no log: a API sobe, mas avisa em logMissingFeatures.
+    if (env.CPF_HASH_SECRET && !env.CPF_ENCRYPTION_KEY) fail('CPF_ENCRYPTION_KEY é obrigatório junto com CPF_HASH_SECRET');
+    if (env.CPF_ENCRYPTION_KEY && !env.CPF_HASH_SECRET) fail('CPF_HASH_SECRET é obrigatório junto com CPF_ENCRYPTION_KEY');
     if (env.PAYMENT_PROVIDER === 'infinitepay') {
       if (!env.INFINITEPAY_HANDLE) fail('INFINITEPAY_HANDLE é obrigatório');
       if (!env.INFINITEPAY_WEBHOOK_TOKEN || env.INFINITEPAY_WEBHOOK_TOKEN.length < 32) {

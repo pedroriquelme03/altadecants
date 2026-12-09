@@ -9,7 +9,7 @@ import type { Config } from './config';
 import { EmailService, type EmailTransport } from './email/service';
 import { ImportService } from './imports/service';
 import type { AuthGateway } from './lib/auth-gateway';
-import { CpfVault, safeEqual } from './lib/crypto';
+import { CpfVault, safeEqual, UnavailableCpfVault } from './lib/crypto';
 import { AppError, type Db, toAppError, withTx } from './lib/db';
 import { JobRunner } from './jobs/runner';
 import { type PaymentProvider, SandboxProvider } from './payments/provider';
@@ -39,7 +39,15 @@ export async function buildApp(deps: AppDeps) {
     bodyLimit: 1024 * 1024,
   });
 
-  const vault = new CpfVault(config.CPF_HASH_SECRET, config.CPF_ENCRYPTION_KEY);
+  const vault =
+    config.CPF_HASH_SECRET && config.CPF_ENCRYPTION_KEY ? new CpfVault(config.CPF_HASH_SECRET, config.CPF_ENCRYPTION_KEY) : new UnavailableCpfVault();
+  if (config.NODE_ENV !== 'test') {
+    // Recursos que ficam desligados por falta de configuração; a API sobe mesmo assim.
+    if (vault instanceof UnavailableCpfVault) app.log.warn('CPF_HASH_SECRET/CPF_ENCRYPTION_KEY ausentes: cadastro e login por CPF indisponíveis');
+    if (!config.INTERNAL_JOBS_TOKEN) app.log.warn('INTERNAL_JOBS_TOKEN ausente: /internal/jobs desligado');
+    if (config.NODE_ENV === 'production' && config.PAYMENT_PROVIDER === 'sandbox') app.log.warn('InfinitePay não configurada: pagamento online desligado');
+    if (config.NODE_ENV === 'production' && config.EMAIL_PROVIDER === 'console') app.log.warn('Resend não configurado: e-mails só vão para o log');
+  }
   const emails = new EmailService(db, deps.emailTransport(app), config.APP_URL, app.log);
   const paymentService = new PaymentService(db, deps.payments, config, app.log);
   const imports = new ImportService(db, vault);
@@ -289,7 +297,7 @@ export async function buildApp(deps: AppDeps) {
 
   // A InfinitePay não assina o webhook: a URL carrega um segredo e todo aviso é reconfirmado na API dela.
   app.post('/api/webhooks/payments/:token', async (request, reply) => {
-    const expected = config.INFINITEPAY_WEBHOOK_TOKEN ?? (config.PAYMENT_PROVIDER === 'sandbox' ? 'sandbox' : '');
+    const expected = config.INFINITEPAY_WEBHOOK_TOKEN ?? (deps.payments instanceof SandboxProvider ? 'sandbox' : '');
     if (!expected || !safeEqual((request.params as { token: string }).token, expected)) {
       return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Não encontrado.' } });
     }
@@ -452,7 +460,7 @@ export async function buildApp(deps: AppDeps) {
   // -------------------------------------------------------------------------
   app.post('/internal/jobs/:name', async (request, reply) => {
     const token = request.headers['x-internal-token'];
-    if (typeof token !== 'string' || !safeEqual(token, config.INTERNAL_JOBS_TOKEN)) {
+    if (!config.INTERNAL_JOBS_TOKEN || typeof token !== 'string' || !safeEqual(token, config.INTERNAL_JOBS_TOKEN)) {
       return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Não encontrado.' } });
     }
     const name = (request.params as { name: string }).name;

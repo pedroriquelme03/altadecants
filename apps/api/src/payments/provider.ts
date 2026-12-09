@@ -181,9 +181,24 @@ export class SandboxProvider implements PaymentProvider {
   }
 }
 
+/** Usado em produção enquanto a InfinitePay não está configurada: nenhum pagamento é criado nem confirmado. */
+export class DisabledProvider implements PaymentProvider {
+  readonly name = 'disabled';
+
+  async createCheckout(): Promise<CheckoutLink> {
+    throw new ProviderError('Pagamento online ainda não configurado');
+  }
+
+  async checkPayment(): Promise<PaymentCheckResult> {
+    return { paid: false, amountCents: 0, paidAmountCents: 0, installments: 1, captureMethod: null, raw: { disabled: true } };
+  }
+}
+
 export function createPaymentProvider(config: Config): PaymentProvider {
   if (config.PAYMENT_PROVIDER === 'infinitepay') {
     return new InfinitePayProvider(config.INFINITEPAY_HANDLE!, config.INFINITEPAY_API_KEY, config.INFINITEPAY_BASE_URL);
   }
+  // Sandbox simula pagamentos aprovados: nunca em produção.
+  if (config.NODE_ENV === 'production') return new DisabledProvider();
   return new SandboxProvider(config.APP_URL);
 }

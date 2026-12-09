@@ -7,7 +7,7 @@ import { buildApp } from '../src/app-factory';
 import { loadConfig } from '../src/config';
 import { ConsoleTransport, EmailService } from '../src/email/service';
 import type { AuthGateway } from '../src/lib/auth-gateway';
-import { InfinitePayProvider, ProviderError, SandboxProvider, type PaymentProvider } from '../src/payments/provider';
+import { createPaymentProvider, DisabledProvider, InfinitePayProvider, ProviderError, SandboxProvider, type PaymentProvider } from '../src/payments/provider';
 import { asUser, createCustomer, createStock, createUser, startTestDb, type TestDb } from './support/db';
 
 const WEBHOOK_TOKEN = 'webhook-token-webhook-token-webhook-token';
@@ -404,10 +404,16 @@ describe('InfinitePay (contrato HTTP)', () => {
 });
 
 describe('configuração', () => {
-  it('recusa pagamento simulado e e-mail de console em produção', () => {
-    const base = { DATABASE_URL: 'x', SUPABASE_URL: 'http://x.co', SUPABASE_ANON_KEY: 'x', SUPABASE_SERVICE_ROLE_KEY: 'x', CPF_HASH_SECRET: 'a'.repeat(32), CPF_ENCRYPTION_KEY: 'a'.repeat(64), INTERNAL_JOBS_TOKEN: 'a'.repeat(32) };
-    expect(() => loadConfig({ ...base, NODE_ENV: 'production', PAYMENT_PROVIDER: 'sandbox' } as NodeJS.ProcessEnv)).toThrow(/sandbox/);
-    expect(() => loadConfig({ ...base, NODE_ENV: 'production', PAYMENT_PROVIDER: 'infinitepay', INFINITEPAY_HANDLE: 'a', INFINITEPAY_WEBHOOK_TOKEN: 'a'.repeat(32), EMAIL_PROVIDER: 'console' } as NodeJS.ProcessEnv)).toThrow(/console/);
+  it('sobe em produção só com o necessário para o login, sem pagamento simulado', async () => {
+    const minimal = { DATABASE_URL: 'x', SUPABASE_URL: 'http://x.co', SUPABASE_ANON_KEY: 'x', SUPABASE_SERVICE_ROLE_KEY: 'x', NODE_ENV: 'production' } as NodeJS.ProcessEnv;
+    const config = loadConfig(minimal);
+    expect(config.PAYMENT_PROVIDER).toBe('sandbox');
+    const provider = createPaymentProvider(config);
+    expect(provider).toBeInstanceOf(DisabledProvider);
+    await expect(provider.createCheckout({} as never)).rejects.toBeInstanceOf(ProviderError);
+    expect(createPaymentProvider(loadConfig({ ...minimal, NODE_ENV: 'development' }))).toBeInstanceOf(SandboxProvider);
+    // As chaves de CPF andam juntas.
+    expect(() => loadConfig({ ...minimal, CPF_HASH_SECRET: 'a'.repeat(32) })).toThrow(/CPF_ENCRYPTION_KEY/);
   });
 });
 

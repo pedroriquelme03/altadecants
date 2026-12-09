@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { onlyDigits } from '@alta/shared';
+import { AppError } from './db';
 
 export class CpfVault {
   private readonly key: Buffer;
@@ -28,6 +29,29 @@ export class CpfVault {
     const decipher = createDecipheriv('aes-256-gcm', this.key, Buffer.from(iv!, 'base64'));
     decipher.setAuthTag(Buffer.from(tag!, 'base64'));
     return Buffer.concat([decipher.update(Buffer.from(data!, 'base64')), decipher.final()]).toString('utf8');
+  }
+}
+
+/** Usado quando CPF_HASH_SECRET/CPF_ENCRYPTION_KEY não estão configurados: tudo que depende de CPF responde 503. */
+export class UnavailableCpfVault extends CpfVault {
+  constructor() {
+    super('', '00'.repeat(32));
+  }
+
+  private unavailable(): never {
+    throw new AppError(503, 'CPF_UNAVAILABLE', 'Acesso por CPF temporariamente indisponível. Tente novamente mais tarde.');
+  }
+
+  override hash(): string {
+    return this.unavailable();
+  }
+
+  override encrypt(): string {
+    return this.unavailable();
+  }
+
+  override decrypt(): string {
+    return this.unavailable();
   }
 }
 
