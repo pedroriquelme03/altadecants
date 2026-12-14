@@ -1,5 +1,5 @@
 import { formatMoney, parseMoneyToCents, PERFUME_TYPE_LABEL, STOCK_PAYMENT_LABEL, STOCK_PRODUCTION_LABEL } from '@alta/shared';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Field, NativeSelect, SubmitButton, TextField } from '@/components/common';
@@ -7,8 +7,111 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useAllProducts } from '@/features/catalog/api';
 import { rpc } from '@/lib/client';
 import type { Customer, StockItem } from '@/lib/types';
+import { cn } from '@/lib/utils';
+
+const normalize = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+/** Campo com lista pesquisável: abre ao clicar e filtra enquanto digita. */
+function SearchPicker({
+  id,
+  options: all,
+  value,
+  onChange,
+  placeholder,
+  emptyText,
+}: {
+  id: string;
+  options: string[];
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  emptyText: string;
+}) {
+  const listId = useId();
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const options = useMemo(() => {
+    const term = normalize(value);
+    const exact = all.some((o) => normalize(o) === term);
+    return exact || !term ? all : all.filter((o) => normalize(o).includes(term));
+  }, [all, value]);
+
+  const choose = (name: string) => {
+    onChange(name);
+    setOpen(false);
+  };
+
+  return (
+    <div className="relative">
+      <Input
+        id={id}
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        value={value}
+        placeholder={placeholder}
+        autoComplete="off"
+        required
+        onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setActive(0);
+          setOpen(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setOpen(true);
+            setActive((i) => Math.min(i + 1, options.length - 1));
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setActive((i) => Math.max(i - 1, 0));
+          } else if (e.key === 'Enter' && open && options[active]) {
+            e.preventDefault();
+            choose(options[active]);
+          } else if (e.key === 'Escape' && open) {
+            e.stopPropagation();
+            setOpen(false);
+          }
+        }}
+      />
+      {open && (options.length > 0 || value.trim() !== '') && (
+        <ul id={listId} role="listbox" className="absolute inset-x-0 top-full z-50 mt-1 max-h-60 overflow-y-auto border bg-popover py-1 text-sm shadow-lg">
+          {options.length === 0 ? (
+            <li className="px-3 py-2 text-muted-foreground">{emptyText}</li>
+          ) : (
+            options.map((option, index) => (
+              <li
+                key={option}
+                role="option"
+                aria-selected={index === active}
+                className={cn('cursor-pointer px-3 py-2', index === active ? 'bg-accent text-accent-foreground' : 'hover:bg-muted')}
+                onMouseEnter={() => setActive(index)}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  choose(option);
+                }}
+              >
+                {option}
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 const toInput = (cents: number | null | undefined) => (cents === null || cents === undefined ? '' : (cents / 100).toFixed(2).replace('.', ','));
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
@@ -64,11 +167,15 @@ function SaleForm({ item, customers, history, onDone, onSaved }: { item: StockIt
   const [apc, setApc] = useState(item?.apc ?? false);
 
   const customersByName = useMemo(() => new Map(customers.map((c) => [c.full_name.trim().toLowerCase(), c])), [customers]);
+  const customerNames = useMemo(() => [...new Set(customers.map((c) => c.full_name))], [customers]);
+  const catalog = useAllProducts();
   const perfumes = useMemo(() => {
     const map = new Map<string, string | null>();
     for (const sale of history) if (!map.has(sale.product_name)) map.set(sale.product_name, sale.perfume_type);
+    for (const p of catalog.data ?? []) if (!map.has(p.name)) map.set(p.name, null);
     return map;
-  }, [history]);
+  }, [history, catalog.data]);
+  const perfumeNames = useMemo(() => [...perfumes.keys()].sort((a, b) => a.localeCompare(b, 'pt-BR')), [perfumes]);
 
   const num = (value: string) => {
     const n = Number(value.includes(',') ? value.replace(/\./g, '').replace(',', '.') : value);
@@ -128,33 +235,30 @@ function SaleForm({ item, customers, history, onDone, onSaved }: { item: StockIt
   return (
     <form onSubmit={submit} className="grid gap-4 sm:grid-cols-6">
       <TextField name="sale_date" label="Data" type="date" defaultValue={item?.sale_date ?? (item ? '' : today())} className="sm:col-span-2" />
-      <Field label="Cliente" id="customer" className="sm:col-span-4" hint={item ? undefined : 'Digite e escolha da lista. Cliente novo: cadastre antes em Clientes.'}>
-        <Input id="customer" list="sale-customers" value={customerName} onChange={(e) => setCustomerName(e.target.value)} required autoComplete="off" />
-        <datalist id="sale-customers">
-          {customers.map((c) => (
-            <option key={c.id} value={c.full_name} />
-          ))}
-        </datalist>
+      <Field label="Cliente" id="customer" className="sm:col-span-4" hint={item ? undefined : 'Clique e escolha da lista. Cliente novo: cadastre antes em Clientes.'}>
+        <SearchPicker
+          id="customer"
+          options={customerNames}
+          value={customerName}
+          onChange={setCustomerName}
+          placeholder={customers.length ? 'Clique ou digite o nome do cliente' : 'Carregando clientes…'}
+          emptyText="Nenhum cliente com esse nome. Cadastre antes em Clientes."
+        />
       </Field>
 
       <Field label="Perfume" id="product_name" className="sm:col-span-4">
-        <Input
+        <SearchPicker
           id="product_name"
-          list="sale-perfumes"
+          options={perfumeNames}
           value={product}
-          required
-          autoComplete="off"
-          onChange={(e) => {
-            setProduct(e.target.value);
-            const known = perfumes.get(e.target.value);
+          onChange={(name) => {
+            setProduct(name);
+            const known = perfumes.get(name);
             if (known && !type) setType(known);
           }}
+          placeholder="Clique ou digite o nome do perfume"
+          emptyText="Perfume novo: pode digitar o nome completo."
         />
-        <datalist id="sale-perfumes">
-          {[...perfumes.keys()].map((name) => (
-            <option key={name} value={name} />
-          ))}
-        </datalist>
       </Field>
       <Field label="Tipo" id="perfume_type" className="sm:col-span-2">
         <NativeSelect id="perfume_type" value={type} onChange={(e) => setType(e.target.value)}>
