@@ -132,13 +132,13 @@ const CHAPTERS: Chapter[] = [
     steps: [
       {
         who: 'envios',
-        text: 'Com os dados recebidos, clica em Iniciar separação. Registra o peso em gramas e as medidas da caixa. Informa o serviço e o valor cotados na SuperFrete e clica em Enviar frete para aprovação. O sistema calcula a parte da empresa e a parte do cliente. O pagamento ainda não abre.',
+        text: 'Com os dados recebidos, clica em Iniciar separação e registra o peso em gramas e as medidas da caixa. Em Cotar na SuperFrete, o sistema consulta PAC, SEDEX, Mini Envios e as transportadoras disponíveis, com preço e prazo. Desmarca o que não quiser oferecer e clica em Enviar opções ao cliente. Se a SuperFrete estiver fora do ar, use a Cotação manual com o serviço e o valor cotados no site.',
         href: { admin: '/admin/pedidos', operator: '/operacao' },
         linkLabel: 'Abrir pedidos',
       },
       {
         who: 'cliente',
-        text: 'No pedido, confere peso, medidas e valor e clica em Aprovar frete. A partir daí o pagamento fica disponível por 48 horas.',
+        text: 'No pedido, vê as opções de envio com prazo e a parte que paga (já com os 30% da Alta Decants descontados), escolhe uma e clica em Escolher este frete. A partir daí o pagamento fica disponível por 48 horas.',
         href: { customer: '/portal/envios' },
         linkLabel: 'Meus envios',
       },

@@ -14,6 +14,7 @@ import { AppError, type Db, toAppError, withTx } from './lib/db';
 import { JobRunner } from './jobs/runner';
 import { type PaymentProvider, SandboxProvider } from './payments/provider';
 import { PaymentService } from './payments/service';
+import { createSuperFreteClient, type SuperFreteClient } from './lib/superfrete';
 
 export interface AppDeps {
   config: Config;
@@ -21,6 +22,7 @@ export interface AppDeps {
   auth: AuthGateway;
   payments: PaymentProvider;
   emailTransport: (app: FastifyInstance) => EmailTransport;
+  superfrete?: SuperFreteClient;
   rateLimit?: boolean;
 }
 
@@ -51,6 +53,7 @@ export async function buildApp(deps: AppDeps) {
   const emails = new EmailService(db, deps.emailTransport(app), config.APP_URL, app.log);
   const paymentService = new PaymentService(db, deps.payments, config, app.log);
   const imports = new ImportService(db, vault);
+  const superfrete = deps.superfrete ?? createSuperFreteClient(config);
   const jobs = new JobRunner(db, emails, paymentService, app.log);
   app.decorate('jobs', jobs);
 
@@ -416,6 +419,33 @@ export async function buildApp(deps: AppDeps) {
     return { suggestions: rows };
   });
 
+  // Cotação de frete na SuperFrete: usa a caixa registrada e o CEP de entrega do pedido.
+  // Só consulta; a equipe escolhe o que enviar ao cliente com publish_freight_options.
+  app.post('/api/staff/orders/:id/freight-quote', async (request) => {
+    await requireActor(request, ['admin', 'operator']);
+    const id = uuid.parse((request.params as { id: string }).id);
+    const {
+      rows: [row],
+    } = await db.query(
+      `select o.status, o.address_snapshot ->> 'cep' as to_cep, b.weight_grams, b.length_cm, b.width_cm, b.height_cm,
+              (select value #>> '{}' from public.settings where key = 'company.origin_cep') as from_cep
+         from public.orders o left join public.boxes b on b.order_id = o.id
+        where o.id = $1`,
+      [id],
+    );
+    if (!row) throw new AppError(404, 'NOT_FOUND', 'Pedido não encontrado.');
+    if (row.weight_grams === null) throw new AppError(422, 'BOX_REQUIRED', 'Registre embalagem, peso e dimensões antes da cotação.');
+    const result = await superfrete.quote({
+      fromCep: row.from_cep ?? '',
+      toCep: row.to_cep ?? '',
+      weightGrams: Number(row.weight_grams),
+      lengthCm: Number(row.length_cm),
+      widthCm: Number(row.width_cm),
+      heightCm: Number(row.height_cm),
+    });
+    return { ...result, environment: superfrete.environment };
+  });
+
   app.get('/api/admin/integrations', async (request) => {
     await requireActor(request, ['admin']);
     const { rows } = await db.query(`select status, count(*)::int as n from public.email_outbox group by status`);
@@ -428,7 +458,7 @@ export async function buildApp(deps: AppDeps) {
         webhook_configured: Boolean(config.INFINITEPAY_WEBHOOK_TOKEN),
       },
       email: { provider: config.EMAIL_PROVIDER, from: config.EMAIL_FROM, outbox: Object.fromEntries(rows.map((r) => [r.status, r.n])) },
-      superfrete: { mode: 'manual' },
+      superfrete: { mode: superfrete.configured ? 'api' : 'manual', environment: superfrete.environment },
       jobs: { enabled: config.RUN_JOBS },
     };
   });

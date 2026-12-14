@@ -15,6 +15,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { type ChargeRow, useOrderDetail, useOrderInvalidate, useOrders } from '@/features/orders/api';
 import { AddressPanel, FreightBreakdown, OrderHistory, OrderItemsTable, OrderTimeline } from '@/features/orders/parts';
+import { ChooseFreightOption, useFreightOptions } from '@/features/orders/freight-options';
 import { useAuth } from '@/lib/auth';
 import { api, must, rpc, supabase } from '@/lib/client';
 import { useSettings, useShippingWhatsapp } from '@/lib/settings';
@@ -485,6 +486,7 @@ function CustomerShipmentSteps({ order, items, onDone }: { order: OrderRow; item
     enabled: order.status === 'awaiting_quote' || order.freight_total_cents !== null,
     queryFn: async () => must(await supabase.from('boxes').select('weight_grams, length_cm, width_cm, height_cm').eq('order_id', order.id).maybeSingle()) as { weight_grams: number; length_cm: number; width_cm: number; height_cm: number } | null,
   });
+  const freightOptions = useFreightOptions(order.id, order.status === 'awaiting_quote');
   const form = useForm<AddressInput>({
     resolver: zodResolver(addressSchema),
     defaultValues: {
@@ -501,8 +503,10 @@ function CustomerShipmentSteps({ order, items, onDone }: { order: OrderRow; item
 
   const legacy = order.status !== 'requested' && !order.items_presented_at && !order.shipping_data_confirmed_at;
   const approvingFreight = order.status === 'awaiting_quote' && order.freight_total_cents !== null && !order.freight_approved_at;
+  const offeredOptions = (freightOptions.data ?? []).filter((o) => o.status === 'offered');
+  const choosingFreight = order.status === 'awaiting_quote' && !order.freight_approved_at && order.freight_total_cents === null && offeredOptions.length > 0;
   if (['cancelled', 'posted', 'delivered', 'paid', 'label_issued', 'payment_review', 'awaiting_payment'].includes(order.status)) return null;
-  if (legacy && !approvingFreight) return null;
+  if (legacy && !approvingFreight && !choosingFreight) return null;
 
   async function run(action: () => Promise<unknown>, message: string) {
     setPending(true);
@@ -521,7 +525,9 @@ function CustomerShipmentSteps({ order, items, onDone }: { order: OrderRow; item
   const exceeded = order.items_total_cents > settings.number('coverage.limit_cents', 100000);
   let body: ReactNode = null;
 
-  if (approvingFreight) {
+  if (choosingFreight) {
+    body = <ChooseFreightOption options={offeredOptions} onDone={onDone} />;
+  } else if (approvingFreight) {
     body = (
       <div className="space-y-3">
         {box.data && (

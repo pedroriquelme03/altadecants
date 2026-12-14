@@ -60,6 +60,17 @@ export function renderEmail(template: string, payload: Payload, appUrl: string):
         label: 'Acessar o portal',
         href: `${appUrl}/entrar`,
       });
+    case 'freight_options':
+      return layout(
+        appUrl,
+        `Escolha o frete — pedido ${payload.order_number}`,
+        [greeting, `A equipe cotou o frete na SuperFrete e separou ${payload.options_count ?? 'algumas'} opções de envio. Escolha a sua no portal: o pagamento é liberado logo em seguida.`],
+        { label: 'Escolher o frete', href: orderLink },
+        [
+          ['Peso', payload.weight_grams ? `${payload.weight_grams} g` : '—'],
+          ['Medidas', payload.length_cm ? `${payload.length_cm} × ${payload.width_cm} × ${payload.height_cm} cm` : '—'],
+        ],
+      );
     case 'freight_available':
       return layout(
         appUrl,

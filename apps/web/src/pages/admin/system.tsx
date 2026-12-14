@@ -275,6 +275,7 @@ const SETTING_GROUPS: { title: string; keys: { key: string; label: string; type?
       { key: 'company.legal_name', label: 'Razão social' },
       { key: 'company.document', label: 'CNPJ' },
       { key: 'company.city', label: 'Cidade' },
+      { key: 'company.origin_cep', label: 'CEP de origem das remessas', hint: 'Usado na cotação automática da SuperFrete. Somente números.' },
       { key: 'company.email', label: 'E-mail de contato' },
       { key: 'company.whatsapp', label: 'WhatsApp comercial', hint: 'Somente dígitos, com DDI: 5545999990000' },
       { key: 'company.whatsapp_shipping', label: 'WhatsApp do Setor de Envios', hint: 'Somente dígitos, com DDI' },
@@ -461,7 +462,7 @@ function UsersPanel() {
 interface Integrations {
   payment: { provider: string; configured: boolean; handle: string | null; api_key_configured: boolean; webhook_configured: boolean };
   email: { provider: string; from: string; outbox: Record<string, number> };
-  superfrete: { mode: string };
+  superfrete: { mode: string; environment?: 'sandbox' | 'production' };
   jobs: { enabled: boolean };
 }
 
@@ -480,7 +481,15 @@ function IntegrationsPanel() {
             <KeyValue label="API Key da InfinitePay">{data.payment.api_key_configured ? 'Configurada' : 'Pendente: sem ela, o link de pagamento não expira'}</KeyValue>
             <KeyValue label="E-mails">{data.email.provider === 'resend' ? <SoftBadge tone="ok">Resend ativo</SoftBadge> : <SoftBadge tone="warn">Modo de testes: e-mails só no log</SoftBadge>}</KeyValue>
             <KeyValue label="Remetente">{data.email.from}</KeyValue>
-            <KeyValue label="SuperFrete">Cotação e etiqueta manuais</KeyValue>
+            <KeyValue label="SuperFrete">
+              {data.superfrete.mode === 'api' ? (
+                <SoftBadge tone={data.superfrete.environment === 'production' ? 'ok' : 'warn'}>
+                  Cotação automática {data.superfrete.environment === 'production' ? 'em produção' : 'em sandbox (testes)'}
+                </SoftBadge>
+              ) : (
+                <SoftBadge tone="warn">Cotação manual: token não configurado</SoftBadge>
+              )}
+            </KeyValue>
             <KeyValue label="Tarefas de prazo">{data.jobs.enabled ? <SoftBadge tone="ok">Ativas</SoftBadge> : <SoftBadge tone="warn">Desativadas: acionadas externamente</SoftBadge>}</KeyValue>
           </dl>
         )}

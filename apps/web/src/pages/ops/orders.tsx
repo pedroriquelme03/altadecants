@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useOrderDetail, useOrderInvalidate, useOrders } from '@/features/orders/api';
+import { SuperFreteQuotePanel } from '@/features/orders/freight-options';
 import { AddressPanel, FreightBreakdown, OrderHistory, OrderItemsTable, OrderTimeline } from '@/features/orders/parts';
 import { useAuth } from '@/lib/auth';
 import { must, rpc, supabase } from '@/lib/client';
@@ -281,9 +282,18 @@ function NextStep({ order, onDone, box }: { order: OrderRow; box: ReturnType<typ
     case 'awaiting_quote':
       return (
         <>
-          <Panel title={order.freight_total_cents !== null && !order.freight_approved_at ? 'Cotação enviada' : 'Registrar cotação'}>
-            {order.freight_total_cents !== null && !order.freight_approved_at && (
+          <Panel title="Cotar na SuperFrete">
+            {box ? (
+              <SuperFreteQuotePanel orderId={order.id} onDone={onDone} />
+            ) : (
+              <p className="text-sm text-warning">Registre a embalagem antes de cotar.</p>
+            )}
+          </Panel>
+          <Panel title={order.freight_total_cents !== null && !order.freight_approved_at ? 'Cotação manual enviada' : 'Cotação manual'}>
+            {order.freight_total_cents !== null && !order.freight_approved_at ? (
               <p className="mb-3 text-sm text-muted-foreground">O cliente recebeu peso, medidas e valor. O pagamento só abre depois da aprovação.</p>
+            ) : (
+              <p className="mb-3 text-sm text-muted-foreground">Use se a SuperFrete estiver fora do ar: informe o serviço e o valor cotados no site.</p>
             )}
             {box ? <QuoteForm order={order} onDone={onDone} /> : <p className="text-sm text-warning">Registre a embalagem antes de cotar.</p>}
           </Panel>

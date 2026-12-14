@@ -666,3 +666,80 @@ describe('auditoria e relatórios', () => {
     expect(overview.orders_by_status).toBeTypeOf('object');
   });
 });
+
+describe('frete pela SuperFrete: opções e escolha do cliente', () => {
+  async function untilBox(orderId: string, userId: string) {
+    await asUser(pool, operator, (c) => c.query(`select public.present_shipment($1)`, [orderId]));
+    await asUser(pool, userId, async (c) => {
+      await c.query(`select public.confirm_shipment_items($1)`, [orderId]);
+      await c.query(`select public.accept_shipment_rules($1, true)`, [orderId]);
+      await c.query(`select public.confirm_shipping_data($1, $2)`, [orderId, shippingAddress]);
+    });
+    await asUser(pool, operator, async (c) => {
+      await c.query(`select public.transition_order($1, 'picking')`, [orderId]);
+      await c.query(`select public.register_box($1, 300, 24, 16, 4)`, [orderId]);
+    });
+  }
+  const options = [
+    { service_id: 1, service_name: 'PAC', company_name: 'Correios', total_cents: 2179, delivery_min_days: 6, delivery_max_days: 6 },
+    { service_id: 2, service_name: 'SEDEX', company_name: 'Correios', total_cents: 4417, delivery_min_days: 2, delivery_max_days: 2 },
+  ];
+
+  it('equipe envia opções, só o dono vê, e a escolha cria a cotação e libera o pagamento', async () => {
+    const a = await createCustomer(pool);
+    const b = await createCustomer(pool);
+    const order = await requestShipment(a.userId, [await createStock(pool, a.customerId)]);
+    await untilBox(order.id, a.userId);
+
+    await expect(asUser(pool, a.userId, (c) => c.query(`select public.publish_freight_options($1, $2)`, [order.id, JSON.stringify(options)]))).rejects.toSatisfy(
+      (e) => errorCode(e) === 'FORBIDDEN',
+    );
+    const published = await asUser(pool, operator, (c) => c.query(`select * from public.publish_freight_options($1, $2)`, [order.id, JSON.stringify(options)]));
+    expect(published.rows).toHaveLength(2);
+    expect(published.rows[0].customer_share_cents).toBe(2179 - Math.round(2179 * 0.3));
+    expect(await statusOf(order.id)).toBe('awaiting_quote');
+
+    const seenByB = await asUser(pool, b.userId, (c) => c.query(`select id from public.freight_options where order_id = $1`, [order.id]));
+    expect(seenByB.rows).toHaveLength(0);
+    const seenByA = await asUser(pool, a.userId, (c) => c.query(`select id, service_name from public.freight_options where order_id = $1 order by total_cents`, [order.id]));
+    expect(seenByA.rows.map((r) => r.service_name)).toEqual(['PAC', 'SEDEX']);
+
+    const sedex = seenByA.rows[1].id;
+    await expect(asUser(pool, b.userId, (c) => c.query(`select public.choose_freight_option($1)`, [sedex]))).rejects.toSatisfy((e) => errorCode(e) === 'NOT_FOUND');
+    await asUser(pool, a.userId, (c) => c.query(`select public.choose_freight_option($1)`, [sedex]));
+
+    expect(await statusOf(order.id)).toBe('awaiting_payment');
+    const { rows: quote } = await pool.query(`select carrier_service, total_cents, customer_share_cents from public.quotes where order_id = $1 and status = 'published'`, [order.id]);
+    expect(quote[0]).toMatchObject({ carrier_service: 'Correios SEDEX', total_cents: 4417, customer_share_cents: 4417 - Math.round(4417 * 0.3) });
+    const { rows: statuses } = await pool.query(`select service_name, status from public.freight_options where order_id = $1 order by total_cents`, [order.id]);
+    expect(statuses.map((r) => r.status)).toEqual(['discarded', 'chosen']);
+    const pac = seenByA.rows[0].id;
+    const again = await asUser(pool, a.userId, (c) => c.query(`select status from public.choose_freight_option($1)`, [pac]));
+    expect(again.rows[0].status).toBe('awaiting_payment');
+  });
+
+  it('nova cotação descarta as opções anteriores e exige caixa registrada', async () => {
+    const a = await createCustomer(pool);
+    const order = await requestShipment(a.userId, [await createStock(pool, a.customerId)]);
+    await asUser(pool, operator, (c) => c.query(`select public.present_shipment($1)`, [order.id]));
+    await expect(asUser(pool, operator, (c) => c.query(`select public.publish_freight_options($1, $2)`, [order.id, JSON.stringify(options)]))).rejects.toSatisfy(
+      (e) => errorCode(e) === 'INVALID_STATE',
+    );
+    await asUser(pool, a.userId, async (c) => {
+      await c.query(`select public.confirm_shipment_items($1)`, [order.id]);
+      await c.query(`select public.accept_shipment_rules($1, true)`, [order.id]);
+      await c.query(`select public.confirm_shipping_data($1, $2)`, [order.id, shippingAddress]);
+    });
+    await asUser(pool, operator, async (c) => {
+      await c.query(`select public.transition_order($1, 'picking')`, [order.id]);
+      await c.query(`select public.register_box($1, 300, 24, 16, 4)`, [order.id]);
+      await c.query(`select public.publish_freight_options($1, $2)`, [order.id, JSON.stringify(options)]);
+      await c.query(`select public.publish_freight_options($1, $2)`, [order.id, JSON.stringify(options.slice(0, 1))]);
+    });
+    const { rows } = await pool.query(`select status, count(*)::int as n from public.freight_options where order_id = $1 group by status order by status`, [order.id]);
+    expect(rows).toEqual([
+      { status: 'discarded', n: 2 },
+      { status: 'offered', n: 1 },
+    ]);
+  });
+});

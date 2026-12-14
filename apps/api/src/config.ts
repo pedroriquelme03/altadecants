@@ -31,6 +31,12 @@ const schema = z
       .optional(),
     INTERNAL_JOBS_TOKEN: z.string().min(32).optional(),
 
+    // Cotação automática de frete. Sem token, a equipe cota manualmente.
+    SUPERFRETE_TOKEN: z.string().optional(),
+    SUPERFRETE_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
+    SUPERFRETE_SERVICES: z.string().default('1,2,17,3,31'),
+    SUPERFRETE_USER_AGENT: z.string().default('AltaDecants/1.0 (integracao@altadecants.com.br)'),
+
     EMAIL_PROVIDER: z.enum(['resend', 'console']).default('console'),
     RESEND_API_KEY: z.string().optional(),
     EMAIL_FROM: z.string().default('Alta Decants <envios@altadecants.com.br>'),
