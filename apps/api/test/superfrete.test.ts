@@ -73,4 +73,35 @@ describe('cliente SuperFrete', () => {
     const invalid = createSuperFreteClient(config(), fakeFetch(400, { message: 'Ocorreu um ou mais erros.', errors: { package: ['Peso acima do limite'] } }));
     await expect(invalid.quote(input)).rejects.toMatchObject({ code: 'SUPERFRETE_ERROR', message: 'SuperFrete: Peso acima do limite' });
   });
+
+  it('cria a etiqueta com remetente, destinatário, declaração de conteúdo e caixa', async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const client = createSuperFreteClient(config(), fakeFetch(200, { id: 'SF1', price: 21.79, status: 'pending' }, calls));
+    const label = await client.createLabel({
+      serviceId: 1,
+      from: { name: 'Alta Decants', street: 'Avenida Brasil', number: '100', district: 'Centro', city: 'Foz do Iguaçu', state: 'pr', cep: '85851-000' },
+      to: { name: 'Cliente com um nome muito comprido demais aqui', street: 'Rua Sergipe', number: '10', district: 'Consolação', city: 'São Paulo', state: 'SP', cep: '01243-000', phone: '5545999998888', document: '529.982.247-25' },
+      products: [{ name: 'Decant Sauvage 10ml', quantity: 2, unitaryValueCents: 2500 }],
+      weightGrams: 300,
+      lengthCm: 24,
+      widthCm: 16,
+      heightCm: 4,
+      tag: '1042',
+    });
+    expect(label).toEqual({ id: 'SF1', status: 'pending', price_cents: 2179, tracking: null });
+    expect(calls[0]!.url).toBe('https://sandbox.superfrete.com/api/v0/cart');
+    const body = JSON.parse(String(calls[0]!.init.body));
+    expect(body.from).toMatchObject({ state_abbr: 'PR', postal_code: '85851000' });
+    expect(body.from.document).toBeUndefined();
+    expect(body.to).toMatchObject({ document: '52998224725', phone: '45999998888', postal_code: '01243000' });
+    expect(body.to.name.length).toBeLessThanOrEqual(32);
+    expect(body.products).toEqual([{ name: 'Decant Sauvage 10ml', quantity: 2, unitary_value: 25 }]);
+    expect(body.volumes).toEqual({ weight: 0.3, length: 24, width: 16, height: 4 });
+    expect(body.options.tags).toEqual([{ tag: '1042' }]);
+  });
+
+  it('sem saldo, o pagamento da etiqueta volta como pendente com o motivo', async () => {
+    const client = createSuperFreteClient(config(), fakeFetch(409, { message: 'Sem saldo na carteira!', error: 'Sem saldo na carteira!' }));
+    await expect(client.payLabel('SF1')).resolves.toEqual({ paid: false, message: 'Sem saldo na carteira!' });
+  });
 });

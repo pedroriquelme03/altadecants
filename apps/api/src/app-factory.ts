@@ -461,6 +461,169 @@ export async function buildApp(deps: AppDeps) {
     return { ...result, environment: superfrete.environment };
   });
 
+  // Etiqueta automática: cria na SuperFrete, paga com o saldo da carteira e registra no pedido.
+  // Repetir a chamada é seguro: reaproveita a etiqueta já criada (ex.: paga depois pelo app da SuperFrete).
+  const labelColumns = 'superfrete_id, service_id, status, price_cents, tracking, print_url, last_error, created_at, updated_at';
+
+  app.get('/api/staff/orders/:id/superfrete-label', async (request) => {
+    await requireActor(request, ['admin', 'operator']);
+    const id = uuid.parse((request.params as { id: string }).id);
+    const {
+      rows: [label],
+    } = await db.query(`select ${labelColumns} from public.superfrete_labels where order_id = $1`, [id]);
+    if (!label) return { label: null };
+    if (label.status !== 'pending' && !label.tracking && superfrete.configured) {
+      try {
+        const info = await superfrete.labelInfo(label.superfrete_id);
+        const {
+          rows: [updated],
+        } = await db.query(
+          `update public.superfrete_labels set status = $2, tracking = $3, updated_at = now() where order_id = $1 returning ${labelColumns}`,
+          [id, info.status, info.tracking],
+        );
+        return { label: updated };
+      } catch (error) {
+        request.log.warn({ err: error, orderId: id }, 'Falha ao atualizar etiqueta SuperFrete');
+      }
+    }
+    return { label };
+  });
+
+  app.post('/api/staff/orders/:id/superfrete-label', async (request) => {
+    const actor = await requireActor(request, ['admin', 'operator']);
+    const id = uuid.parse((request.params as { id: string }).id);
+    const {
+      rows: [order],
+    } = await db.query(
+      `select o.id, o.number, o.status, o.address_hold, o.address_snapshot, c.id as customer_id, c.full_name, c.email, c.phone,
+              b.weight_grams, b.length_cm, b.width_cm, b.height_cm,
+              (select f.service_id from public.freight_options f where f.order_id = o.id and f.status = 'chosen' order by f.created_at desc limit 1) as service_id
+         from public.orders o join public.customers c on c.id = o.customer_id left join public.boxes b on b.order_id = o.id
+        where o.id = $1`,
+      [id],
+    );
+    if (!order) throw new AppError(404, 'NOT_FOUND', 'Pedido não encontrado.');
+    let {
+      rows: [label],
+    } = await db.query(`select ${labelColumns} from public.superfrete_labels where order_id = $1`, [id]);
+    if (order.status !== 'paid') {
+      if (label && order.status !== 'cancelled') return { label, registered: true };
+      throw new AppError(409, 'PAYMENT_REQUIRED', 'A etiqueta só pode ser gerada após a confirmação do pagamento.');
+    }
+    if (order.address_hold) throw new AppError(409, 'ADDRESS_HOLD', 'Há alteração de endereço em análise. Aguarde a decisão da administração.');
+
+    if (!label || label.status === 'canceled') {
+      if (!order.service_id) {
+        throw new AppError(422, 'SERVICE_REQUIRED', 'Este pedido foi cotado manualmente: gere a etiqueta no site da SuperFrete e registre aqui.');
+      }
+      if (order.weight_grams === null) throw new AppError(422, 'BOX_REQUIRED', 'Registre embalagem, peso e dimensões.');
+      const { rows: settingRows } = await db.query(
+        `select key, value #>> '{}' as value from public.settings where key like 'company.%'`,
+      );
+      const setting = Object.fromEntries(settingRows.map((r) => [r.key, (r.value ?? '').trim()])) as Record<string, string>;
+      const sender = {
+        name: setting['company.legal_name'] || setting['company.name'] || 'Alta Decants',
+        street: setting['company.sender_street'] ?? '',
+        number: setting['company.sender_number'] ?? '',
+        complement: setting['company.sender_complement'] ?? '',
+        district: setting['company.sender_district'] ?? '',
+        city: setting['company.sender_city'] ?? '',
+        state: setting['company.sender_state'] ?? '',
+        cep: setting['company.origin_cep'] ?? '',
+        email: setting['company.email'] || null,
+      };
+      if (!sender.street || !sender.district || !sender.city || sender.state.length !== 2 || sender.cep.replace(/\D/g, '').length !== 8) {
+        throw new AppError(422, 'SENDER_REQUIRED', 'Cadastre o endereço do remetente em Configurações → Dados da empresa (rua, bairro, cidade, UF e CEP de origem).');
+      }
+      const to = (order.address_snapshot ?? {}) as Record<string, string | undefined>;
+      let document: string | null = null;
+      const {
+        rows: [secret],
+      } = await db.query(`select cpf_encrypted from public.customer_secrets where customer_id = $1`, [order.customer_id]);
+      if (secret?.cpf_encrypted) {
+        try {
+          document = vault.decrypt(secret.cpf_encrypted);
+        } catch {
+          document = null;
+        }
+      }
+      const { rows: items } = await db.query(
+        `select product_name, volume_ml, quantity, amount_paid_cents from public.order_items where order_id = $1 order by product_name`,
+        [id],
+      );
+      const created = await superfrete.createLabel({
+        serviceId: Number(order.service_id),
+        from: sender,
+        to: {
+          name: to.recipient_name || order.full_name,
+          street: to.street ?? '',
+          number: to.number ?? '',
+          complement: to.complement ?? null,
+          district: to.neighborhood ?? '',
+          city: to.city ?? '',
+          state: to.state ?? '',
+          cep: to.cep ?? '',
+          email: order.email,
+          phone: order.phone,
+          document,
+        },
+        products: items.map((item) => ({
+          name: item.volume_ml ? `Decant ${item.product_name} ${Number(item.volume_ml)}ml` : `Decant ${item.product_name}`,
+          quantity: Math.max(1, Number(item.quantity)),
+          unitaryValueCents: Math.round(Number(item.amount_paid_cents) / Math.max(1, Number(item.quantity))),
+        })),
+        weightGrams: Number(order.weight_grams),
+        lengthCm: Number(order.length_cm),
+        widthCm: Number(order.width_cm),
+        heightCm: Number(order.height_cm),
+        tag: String(order.number),
+      });
+      ({
+        rows: [label],
+      } = await db.query(
+        `insert into public.superfrete_labels (order_id, superfrete_id, service_id, status, price_cents, created_by)
+         values ($1, $2, $3, $4, $5, $6)
+         on conflict (order_id) do update set superfrete_id = excluded.superfrete_id, service_id = excluded.service_id, status = excluded.status,
+           price_cents = excluded.price_cents, tracking = null, print_url = null, last_error = null, created_by = excluded.created_by, updated_at = now()
+         returning ${labelColumns}`,
+        [id, created.id, order.service_id, created.status, created.price_cents, actor.userId],
+      ));
+    }
+
+    let info = await superfrete.labelInfo(label.superfrete_id);
+    if (info.status === 'canceled') {
+      await db.query(`update public.superfrete_labels set status = 'canceled', updated_at = now() where order_id = $1`, [id]);
+      throw new AppError(409, 'LABEL_CANCELED', 'A etiqueta foi cancelada na SuperFrete. Clique de novo para gerar outra.');
+    }
+    if (info.status === 'pending') {
+      const payment = await superfrete.payLabel(label.superfrete_id);
+      if (!payment.paid) {
+        const {
+          rows: [pending],
+        } = await db.query(
+          `update public.superfrete_labels set status = 'pending', last_error = $2, updated_at = now() where order_id = $1 returning ${labelColumns}`,
+          [id, payment.message ?? null],
+        );
+        return { label: pending, registered: false };
+      }
+      info = await superfrete.labelInfo(label.superfrete_id);
+    }
+    const printUrl = await superfrete.printUrl(label.superfrete_id);
+    const registered = await withTx(db, async (client) => {
+      await client.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: actor.userId, role: 'authenticated' })]);
+      await client.query(`select public.register_label($1, $2, $3, $4)`, [id, label.superfrete_id, printUrl, info.price_cents || label.price_cents]);
+      const {
+        rows: [row],
+      } = await client.query(
+        `update public.superfrete_labels set status = $2, tracking = $3, print_url = $4, price_cents = $5, last_error = null, updated_at = now()
+          where order_id = $1 returning ${labelColumns}`,
+        [id, info.status === 'pending' ? 'released' : info.status, info.tracking, printUrl, info.price_cents || label.price_cents],
+      );
+      return row;
+    });
+    return { label: registered, registered: true };
+  });
+
   app.get('/api/admin/integrations', async (request) => {
     await requireActor(request, ['admin']);
     const { rows } = await db.query(`select status, count(*)::int as n from public.email_outbox group by status`);

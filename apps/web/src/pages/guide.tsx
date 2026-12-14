@@ -159,7 +159,7 @@ const CHAPTERS: Chapter[] = [
       },
       {
         who: 'envios',
-        text: 'Com o pagamento confirmado, clica em Registrar etiqueta, emite a etiqueta na SuperFrete e leva a caixa aos Correios.',
+        text: 'Com o pagamento confirmado, clica em Gerar etiqueta na SuperFrete: o sistema cria, paga com o saldo da carteira da SuperFrete e registra a etiqueta. Imprime o PDF e leva a caixa à transportadora. Sem saldo, a etiqueta fica aguardando: pague no app da SuperFrete e clique em Já paguei.',
         href: { admin: '/admin/pedidos', operator: '/operacao' },
         linkLabel: 'Abrir pedidos',
       },

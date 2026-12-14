@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { useOrderDetail, useOrderInvalidate, useOrders } from '@/features/orders/api';
 import { SuperFreteQuotePanel } from '@/features/orders/freight-options';
+import { GenerateSuperFreteLabel, SuperFreteLabelSummary, useSuperFreteLabel } from '@/features/orders/superfrete-label';
 import { AddressPanel, FreightBreakdown, OrderHistory, OrderItemsTable, OrderTimeline } from '@/features/orders/parts';
 import { useAuth } from '@/lib/auth';
 import { must, rpc, supabase } from '@/lib/client';
@@ -321,9 +322,10 @@ function NextStep({ order, onDone, box }: { order: OrderRow; box: ReturnType<typ
             <p className="text-sm text-warning">Alteração de endereço em análise. A etiqueta fica bloqueada até a decisão da administração.</p>
           ) : (
             <>
-              <p className="mb-3 text-sm text-muted-foreground">Pagamento confirmado. Emita a etiqueta e leve a caixa aos Correios. A baixa no estoque e o código de rastreio saem quando a postagem for registrada.</p>
+              <GenerateSuperFreteLabel orderId={order.id} onDone={onDone} />
+              <p className="mt-5 mb-3 border-t pt-4 text-sm text-muted-foreground">Gerou a etiqueta direto no site da SuperFrete? Registre aqui. A baixa no estoque e o rastreio saem quando a postagem for registrada.</p>
               <ActionDialog
-                trigger={<Button>Registrar etiqueta</Button>}
+                trigger={<Button variant="outline">Registrar etiqueta manual</Button>}
                 title="Registrar etiqueta"
                 fields={[
                   { name: 'ref', label: 'Identificador da etiqueta na SuperFrete', required: true },
@@ -342,26 +344,7 @@ function NextStep({ order, onDone, box }: { order: OrderRow; box: ReturnType<typ
         </Panel>
       );
     case 'label_issued':
-      return (
-        <Panel title="Registrar postagem">
-          <p className="mb-3 text-sm text-muted-foreground">Depois de entregar a caixa aos Correios, informe o rastreio. O estoque recebe baixa e o cliente recebe o código.</p>
-          <ActionDialog
-            trigger={<Button>Registrar postagem</Button>}
-            title="Registrar postagem"
-            fields={[
-              { name: 'code', label: 'Código de rastreio', required: true },
-              { name: 'carrier', label: 'Transportadora', defaultValue: 'Correios', required: true },
-              { name: 'url', label: 'Link de rastreio (opcional)', type: 'url', hint: 'Em branco, usamos o link oficial dos Correios.' },
-            ]}
-            submitLabel="Registrar postagem"
-            successMessage="Postagem registrada. Cliente avisado."
-            onSubmit={async ({ code, carrier, url }) => {
-              await rpc('register_posting', { p_order: order.id, p_tracking_code: code, p_carrier: carrier, p_tracking_url: url || null });
-              await onDone();
-            }}
-          />
-        </Panel>
-      );
+      return <PostingPanel orderId={order.id} onDone={onDone} />;
     case 'posted':
       return (
         <Panel title="Em transporte">
@@ -695,5 +678,35 @@ export function OrderWorkbenchPage({ base }: { base: string }) {
         </aside>
       </div>
     </div>
+  );
+}
+
+const CARRIER_BY_SERVICE: Record<number, string> = { 1: 'Correios', 2: 'Correios', 17: 'Correios', 3: 'Jadlog', 31: 'Loggi', 33: 'J&T Express' };
+
+function PostingPanel({ orderId, onDone }: { orderId: string; onDone: () => Promise<unknown> }) {
+  const label = useSuperFreteLabel(orderId);
+  if (label.isLoading) return null;
+  const tracking = label.data?.tracking ?? '';
+  const carrier = (label.data && CARRIER_BY_SERVICE[label.data.service_id]) ?? 'Correios';
+  return (
+    <Panel title="Registrar postagem">
+      <SuperFreteLabelSummary orderId={orderId} />
+      <p className="mb-3 text-sm text-muted-foreground">Depois de entregar a caixa à transportadora, confirme o rastreio. O estoque recebe baixa e o cliente recebe o código.</p>
+      <ActionDialog
+        trigger={<Button>Registrar postagem</Button>}
+        title="Registrar postagem"
+        fields={[
+          { name: 'code', label: 'Código de rastreio', required: true, defaultValue: tracking },
+          { name: 'carrier', label: 'Transportadora', defaultValue: carrier, required: true },
+          { name: 'url', label: 'Link de rastreio (opcional)', type: 'url', hint: 'Em branco, usamos o link oficial dos Correios.' },
+        ]}
+        submitLabel="Registrar postagem"
+        successMessage="Postagem registrada. Cliente avisado."
+        onSubmit={async ({ code, carrier: name, url }) => {
+          await rpc('register_posting', { p_order: orderId, p_tracking_code: code, p_carrier: name, p_tracking_url: url || null });
+          await onDone();
+        }}
+      />
+    </Panel>
   );
 }

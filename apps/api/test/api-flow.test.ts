@@ -8,6 +8,7 @@ import { loadConfig } from '../src/config';
 import { ConsoleTransport, EmailService } from '../src/email/service';
 import type { AuthGateway } from '../src/lib/auth-gateway';
 import { createPaymentProvider, DisabledProvider, InfinitePayProvider, ProviderError, SandboxProvider, type PaymentProvider } from '../src/payments/provider';
+import type { LabelInput, LabelStatus, SuperFreteClient } from '../src/lib/superfrete';
 import { asUser, createCustomer, createStock, createUser, startTestDb, type TestDb } from './support/db';
 
 const WEBHOOK_TOKEN = 'webhook-token-webhook-token-webhook-token';
@@ -330,6 +331,75 @@ describe('pagamentos pela API', () => {
     const prod = { ...testEnv(), NODE_ENV: 'production', CPF_HASH_SECRET: undefined, CPF_ENCRYPTION_KEY: undefined };
     expect(createPaymentProvider(loadConfig(prod as NodeJS.ProcessEnv))).toBeInstanceOf(DisabledProvider);
     expect(createPaymentProvider(loadConfig({ ...prod, PAYMENT_TEST_MODE: 'true' } as NodeJS.ProcessEnv))).toBeInstanceOf(SandboxProvider);
+  });
+
+  it('etiqueta SuperFrete: cria, espera saldo, conclui e registra no pedido', async () => {
+    const created: LabelInput[] = [];
+    let status: LabelStatus = 'pending';
+    let balance = false;
+    const fakeSf: SuperFreteClient = {
+      configured: true,
+      environment: 'sandbox',
+      quote: async () => ({ options: [], unavailable: [] }),
+      createLabel: async (input) => {
+        created.push(input);
+        return { id: 'SF123', status: 'pending', price_cents: 2179, tracking: null };
+      },
+      payLabel: async () => {
+        if (!balance) return { paid: false, message: 'Sem saldo na carteira!' };
+        status = 'released';
+        return { paid: true };
+      },
+      labelInfo: async (id) => ({ id, status, price_cents: 2179, tracking: status === 'pending' ? null : 'AA123456785BR' }),
+      printUrl: async () => 'https://sandbox.superfrete.test/etiqueta.pdf',
+    };
+    const instance = await buildApp({ config: config(), db: pool, auth, payments: sandbox, superfrete: fakeSf, emailTransport: () => transport, rateLimit: false });
+    const staff = bearer(loginAs(operator));
+
+    const { order, token } = await orderAwaitingPayment();
+    const early = await instance.inject({ method: 'POST', url: `/api/staff/orders/${order.id}/superfrete-label`, headers: staff, payload: {} });
+    expect(early.json().error.code).toBe('PAYMENT_REQUIRED');
+
+    await app.inject({ method: 'POST', url: `/api/orders/${order.id}/checkout`, headers: bearer(token) });
+    const { rows: ch } = await pool.query(`select public_ref from public.charges where order_id = $1`, [order.id]);
+    await app.inject({ method: 'POST', url: '/api/sandbox/pay', headers: bearer(token), payload: { nsu: ch[0].public_ref } });
+
+    const manual = await instance.inject({ method: 'POST', url: `/api/staff/orders/${order.id}/superfrete-label`, headers: staff, payload: {} });
+    expect(manual.json().error.code).toBe('SERVICE_REQUIRED');
+
+    await pool.query(
+      `insert into public.freight_options (order_id, service_id, service_name, company_name, total_cents, subsidy_pct, company_share_cents, customer_share_cents, status)
+       values ($1, 1, 'PAC', 'Correios', 5000, 30, 1500, 3500, 'chosen')`,
+      [order.id],
+    );
+    const noSender = await instance.inject({ method: 'POST', url: `/api/staff/orders/${order.id}/superfrete-label`, headers: staff, payload: {} });
+    expect(noSender.json().error.code).toBe('SENDER_REQUIRED');
+
+    const sender = { origin_cep: '85851000', sender_street: 'Avenida Brasil', sender_number: '100', sender_district: 'Centro', sender_city: 'Foz do Iguaçu', sender_state: 'PR' };
+    for (const [key, value] of Object.entries(sender)) {
+      await pool.query(`update public.settings set value = to_jsonb($2::text) where key = $1`, [`company.${key}`, value]);
+    }
+
+    const first = await instance.inject({ method: 'POST', url: `/api/staff/orders/${order.id}/superfrete-label`, headers: staff, payload: {} });
+    expect(first.statusCode).toBe(200);
+    expect(first.json()).toMatchObject({ registered: false, label: { status: 'pending', last_error: 'Sem saldo na carteira!' } });
+    expect(created[0]).toMatchObject({ serviceId: 1, tag: String(order.number), from: { city: 'Foz do Iguaçu', state: 'PR' }, to: { cep: '01001000', city: 'São Paulo' } });
+    expect(created[0]!.products.length).toBeGreaterThan(0);
+
+    balance = true;
+    const second = await instance.inject({ method: 'POST', url: `/api/staff/orders/${order.id}/superfrete-label`, headers: staff, payload: {} });
+    expect(second.json()).toMatchObject({ registered: true, label: { status: 'released', tracking: 'AA123456785BR', print_url: 'https://sandbox.superfrete.test/etiqueta.pdf' } });
+    expect(created).toHaveLength(1);
+    const { rows: o } = await pool.query(`select status from public.orders where id = $1`, [order.id]);
+    expect(o[0].status).toBe('label_issued');
+    const { rows: lbl } = await pool.query(`select label_ref, cost_cents, issued_by from public.shipping_labels where order_id = $1`, [order.id]);
+    expect(lbl[0]).toMatchObject({ label_ref: 'SF123', cost_cents: 2179, issued_by: operator });
+
+    const again = await instance.inject({ method: 'POST', url: `/api/staff/orders/${order.id}/superfrete-label`, headers: staff, payload: {} });
+    expect(again.json().registered).toBe(true);
+    const customer = await instance.inject({ method: 'GET', url: `/api/staff/orders/${order.id}/superfrete-label`, headers: bearer(token) });
+    expect(customer.statusCode).toBe(403);
+    await instance.close();
   });
 
   it('retorno do checkout também confirma, conferindo no provedor', async () => {
