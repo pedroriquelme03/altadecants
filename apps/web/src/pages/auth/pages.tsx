@@ -15,8 +15,8 @@ import { homeFor, useAuth } from '@/lib/auth';
 
 function AuthShell({ title, description, children, wide }: { title: string; description?: ReactNode; children: ReactNode; wide?: boolean }) {
   return (
-    <div className="flex min-h-svh flex-col items-center px-4 py-10">
-      <Logo className="mb-10" />
+    <div className="site flex min-h-svh flex-col items-center px-4 py-10">
+      <Logo variant="stacked" className="mb-10" />
       <div className={`w-full ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
         <h1 className="display text-4xl">{title}</h1>
         {description && <p className="mt-2 text-sm text-muted-foreground">{description}</p>}

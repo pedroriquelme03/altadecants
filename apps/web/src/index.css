@@ -384,6 +384,17 @@
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
   }
+  /* Site público: só duas fontes (Italiana nos títulos, Hanken Grotesk no resto).
+     A DM Mono fica restrita aos painéis. */
+  .site {
+    --font-mono: var(--font-sans);
+  }
+  .site .font-mono {
+    font-family: var(--font-sans);
+  }
+  .site .eyebrow {
+    font-weight: 600;
+  }
   /* Régua de ml: traços gerados por gradiente, como a graduação de uma proveta */
   .ml-ticks {
     background-image:

@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowRight, MessageCircle } from 'lucide-react';
+import { ArrowRight, Check, MessageCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { QueryState } from '@/components/common';
@@ -37,22 +37,24 @@ function Section({ id, children, className = '' }: { id?: string; children: Reac
 
 const STEPS = [
   {
-    title: 'Você escolhe e compra',
-    body: 'Consulte o catálogo e fale com a nossa equipe pelo WhatsApp. A compra dos perfumes é feita direto com a Alta Decants.',
+    title: 'Crie sua conta',
+    body: 'Cadastro gratuito em poucos minutos. Conferimos seus dados e liberamos o acesso ao portal e ao catálogo.',
+  },
+  {
+    title: 'Escolha seus perfumes',
+    body: 'Consulte o catálogo e fale com a nossa equipe pelo WhatsApp. A compra é feita direto com a Alta Decants.',
   },
   {
     title: 'Decantamos e guardamos',
-    body: 'Cada perfume é fracionado do frasco original para o decant e fica guardado em seu estoque pessoal, até você decidir receber.',
+    body: 'Cada perfume é fracionado do frasco original e fica no seu estoque pessoal, até você decidir receber.',
   },
   {
-    title: 'Você solicita o envio',
-    body: 'No portal, escolha um, alguns ou todos os decants disponíveis. O que não for selecionado continua no seu saldo.',
-  },
-  {
-    title: 'Paga 70% do frete e acompanha',
-    body: 'Embalamos, cotamos e publicamos o frete: 30% ficam por nossa conta. Pague por Pix ou cartão e siga o rastreio pelo portal.',
+    title: 'Você pede o envio',
+    body: 'Junte vários decants numa só caixa. Pagamos 30% do frete, você paga 70% por Pix ou cartão e acompanha o rastreio.',
   },
 ];
+
+const PERKS = ['Cadastro gratuito', 'Acesso ao catálogo completo', '30% do frete por nossa conta'];
 
 const BENEFITS = [
   { title: 'Praticidade', body: 'Junte vários perfumes e envie tudo em uma só caixa, quando for melhor para você.' },
@@ -71,12 +73,21 @@ const FAQ = [
   { q: 'Por que meu cadastro precisa de aprovação?', a: 'Para garantir que cada cliente veja somente os próprios produtos. Conferimos seus dados e vinculamos sua conta às suas compras antes de liberar o acesso.' },
 ];
 
+function SignupCta({ label = 'Criar minha conta grátis', className }: { label?: string; className?: string }) {
+  return (
+    <Button asChild size="lg" className={className}>
+      <Link to="/criar-conta">
+        {label} <ArrowRight className="size-4" />
+      </Link>
+    </Button>
+  );
+}
+
 export default function HomePage() {
   const settings = useSettings();
   const products = usePublishedProducts();
   const reduce = useReducedMotion();
   const whatsapp = whatsappLink(settings.text('company.whatsapp'), 'Olá! Vim pelo site da Alta Decants.');
-  const instagram = settings.text('company.instagram');
   const heroImage = settings.text('home.hero_image', HERO_FALLBACK);
   const aboutImage = settings.text('home.about_image', ABOUT_FALLBACK);
 
@@ -85,17 +96,12 @@ export default function HomePage() {
   return (
     <>
       <section className="relative isolate overflow-hidden">
-        <div className="mx-auto grid min-h-[calc(100svh-4rem)] max-w-7xl items-center gap-8 px-4 py-12 md:px-8 lg:grid-cols-[1.15fr_1fr] lg:py-0">
+        <div className="mx-auto grid min-h-[calc(100svh-4rem)] max-w-7xl items-center gap-10 px-4 py-12 md:px-8 lg:grid-cols-[1.15fr_1fr] lg:py-0">
           <div className="relative z-10">
-            <motion.p
-              className="eyebrow mb-6"
-              initial={reduce ? false : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.8 }}
-            >
+            <motion.p className="eyebrow mb-6" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8 }}>
               Decants árabes, designer e nicho
             </motion.p>
-            <h1 className="display text-[clamp(3.25rem,8.5vw,7.5rem)]">
+            <h1 className="display text-[clamp(3rem,8vw,7rem)]">
               {['Perfumes', 'que marcam', 'presença.'].map((line, index) => (
                 <span key={line} className="block overflow-hidden pb-[0.08em]">
                   <motion.span
@@ -111,18 +117,21 @@ export default function HomePage() {
             </h1>
             <motion.div initial={reduce ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.6 }}>
               <p className="mt-7 max-w-md text-lg text-muted-foreground">
-                Experimente grandes fragrâncias em volumes fracionados. Mais de 3.000 decants vendidos, do frasco original para o seu dia a dia.
+                Crie sua conta grátis e tenha acesso ao nosso catálogo de grandes fragrâncias em volumes fracionados. Mais de 3.000 decants vendidos.
               </p>
-              <div className="mt-9 flex flex-wrap gap-3">
-                <Button asChild size="lg">
-                  <Link to="/catalogo">
-                    Explorar o catálogo <ArrowRight className="size-4" />
-                  </Link>
-                </Button>
-                <Button asChild size="lg" variant="ghost">
-                  <a href="#como-funciona">Como funciona</a>
-                </Button>
+              <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-4">
+                <SignupCta />
+                <Link to="/entrar" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
+                  Já tenho conta · <span className="text-primary">Entrar</span>
+                </Link>
               </div>
+              <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
+                {PERKS.map((perk) => (
+                  <li key={perk} className="inline-flex items-center gap-2">
+                    <Check className="size-4 text-primary" /> {perk}
+                  </li>
+                ))}
+              </ul>
             </motion.div>
           </div>
           <motion.div
@@ -137,37 +146,12 @@ export default function HomePage() {
         </div>
       </section>
 
-      <Section id="destaques">
-        <Reveal className="mb-12 flex flex-wrap items-end justify-between gap-4">
-          <h2 className="display text-4xl md:text-6xl">Em destaque</h2>
-          <Button asChild variant="link" className="px-0">
-            <Link to="/catalogo">
-              Ver todo o catálogo <ArrowRight className="size-4" />
-            </Link>
-          </Button>
-        </Reveal>
-        <QueryState
-          query={products}
-          rows={2}
-          empty={<p className="border border-dashed py-12 text-center text-muted-foreground">O catálogo está sendo preparado. Fale com a gente para conhecer as fragrâncias disponíveis.</p>}
-        >
-          {() => (
-            <div className="grid grid-cols-2 gap-x-4 gap-y-10 md:gap-x-6 lg:grid-cols-4">
-              {featured.map((product, index) => (
-                <Reveal key={product.id} delay={index * 0.08}>
-                  <CatalogCard product={product} />
-                </Reveal>
-              ))}
-            </div>
-          )}
-        </QueryState>
-      </Section>
-
       <Section id="como-funciona">
         <div className="grid gap-12 lg:grid-cols-[1fr_1.4fr]">
           <Reveal>
             <h2 className="display text-4xl md:text-6xl">Como funciona</h2>
             <p className="mt-5 max-w-sm text-muted-foreground">Do frasco original até a sua porta, com cada etapa visível no portal.</p>
+            <SignupCta label="Começar agora" className="mt-8" />
           </Reveal>
           <ol>
             {STEPS.map((step, index) => (
@@ -185,38 +169,51 @@ export default function HomePage() {
         </div>
       </Section>
 
-      <Section id="sobre">
+      <Section id="catalogo">
+        <Reveal className="mb-12 max-w-2xl">
+          <h2 className="display text-4xl md:text-6xl">Um pouco do catálogo</h2>
+          <p className="mt-5 text-muted-foreground">Uma amostra das fragrâncias disponíveis. Cadastre-se para ver o catálogo completo, volumes e disponibilidade.</p>
+        </Reveal>
+        <QueryState
+          query={products}
+          rows={2}
+          empty={<p className="border border-dashed py-12 text-center text-muted-foreground">O catálogo está sendo preparado. Crie sua conta para ser avisado das novidades.</p>}
+        >
+          {() => (
+            <div className="grid grid-cols-2 gap-x-4 gap-y-10 md:gap-x-6 lg:grid-cols-4">
+              {featured.map((product, index) => (
+                <Reveal key={product.id} delay={index * 0.08}>
+                  <CatalogCard product={product} />
+                </Reveal>
+              ))}
+            </div>
+          )}
+        </QueryState>
+        <Reveal className="mt-12 flex justify-center">
+          <SignupCta label="Quero ver o catálogo completo" />
+        </Reveal>
+      </Section>
+
+      <Section id="beneficios">
         <div className="grid items-center gap-12 lg:grid-cols-2">
           <Reveal>
             <img src={aboutImage} alt="Frascos de perfume" loading="lazy" className="aspect-[5/4] w-full object-cover" />
           </Reveal>
           <Reveal delay={0.1}>
-            <h2 className="display text-4xl md:text-6xl">Sobre a Alta Decants</h2>
+            <h2 className="display text-4xl md:text-6xl">Por que decants?</h2>
             <p className="mt-6 text-lg text-muted-foreground">
-              A Alta Decants nasceu para aproximar as pessoas de perfumes árabes, designer e de nicho, sem exigir a compra de um frasco inteiro para conhecer uma fragrância.
+              Conheça perfumes árabes, designer e de nicho sem comprar um frasco inteiro. Fracionamos a partir do original, guardamos o seu estoque e enviamos de{' '}
+              {settings.text('company.city', 'Foz do Iguaçu – PR')} quando você quiser.
             </p>
-            <p className="mt-4 text-muted-foreground">
-              Fracionamos cada perfume a partir do frasco original, guardamos o seu estoque e organizamos os envios a partir de {settings.text('company.city', 'Foz do Iguaçu – PR')}. Você escolhe o momento de receber.
-            </p>
-            {instagram && (
-              <Button asChild variant="link" className="mt-4 px-0">
-                <a href={instagram} target="_blank" rel="noreferrer">
-                  Conheça nosso Instagram <ArrowRight className="size-4" />
-                </a>
-              </Button>
-            )}
+            <dl className="mt-8 grid gap-6 sm:grid-cols-2">
+              {BENEFITS.map((benefit) => (
+                <div key={benefit.title}>
+                  <dt className="display text-xl text-gold-light">{benefit.title}</dt>
+                  <dd className="mt-1 text-sm text-muted-foreground">{benefit.body}</dd>
+                </div>
+              ))}
+            </dl>
           </Reveal>
-        </div>
-      </Section>
-
-      <Section id="beneficios">
-        <div className="grid gap-px bg-border md:grid-cols-2 lg:grid-cols-4">
-          {BENEFITS.map((benefit, index) => (
-            <Reveal key={benefit.title} delay={index * 0.06} className="bg-background p-7">
-              <h3 className="display text-2xl text-gold-light">{benefit.title}</h3>
-              <p className="mt-3 text-sm text-muted-foreground">{benefit.body}</p>
-            </Reveal>
-          ))}
         </div>
       </Section>
 
@@ -236,36 +233,18 @@ export default function HomePage() {
         </div>
       </Section>
 
-      <Section id="contato">
-        <Reveal className="flex flex-col items-start justify-between gap-8 md:flex-row md:items-end">
-          <div>
-            <h2 className="display text-4xl md:text-6xl">
-              Qual perfume <span className="text-primary">você quer conhecer?</span>
-            </h2>
-            <p className="mt-5 max-w-lg text-muted-foreground">
-              Fale com a nossa equipe{settings.text('company.email') ? ` pelo WhatsApp ou pelo e-mail ${settings.text('company.email')}` : ' pelo WhatsApp'}.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            {whatsapp ? (
-              <Button asChild size="lg">
-                <a href={whatsapp} target="_blank" rel="noreferrer">
-                  <MessageCircle className="size-4" /> Chamar no WhatsApp
-                </a>
-              </Button>
-            ) : (
-              instagram && (
-                <Button asChild size="lg">
-                  <a href={instagram} target="_blank" rel="noreferrer">
-                    Falar pelo Instagram
-                  </a>
-                </Button>
-              )
-            )}
-            <Button asChild size="lg" variant="outline">
-              <Link to="/criar-conta">Criar minha conta</Link>
-            </Button>
-          </div>
+      <Section id="cadastro" className="text-center">
+        <Reveal className="mx-auto flex max-w-2xl flex-col items-center">
+          <h2 className="display text-4xl md:text-6xl">
+            Qual perfume <span className="text-primary">você quer conhecer?</span>
+          </h2>
+          <p className="mt-5 text-muted-foreground">Crie sua conta grátis e descubra o catálogo da Alta Decants.</p>
+          <SignupCta className="mt-9" />
+          {whatsapp && (
+            <a href={whatsapp} target="_blank" rel="noreferrer" className="mt-6 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+              <MessageCircle className="size-4" /> Prefere conversar antes? Fale no WhatsApp
+            </a>
+          )}
         </Reveal>
       </Section>
     </>

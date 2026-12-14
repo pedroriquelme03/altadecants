@@ -2,11 +2,31 @@ import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'fr
 import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 
-export function Logo({ className, withText = true }: { className?: string; withText?: boolean }) {
+/**
+ * Logo oficial. `horizontal` (padrão): frasco + "Alta Decants" lado a lado, para barras.
+ * `stacked`: assinatura vertical completa. `withText={false}`: só o frasco.
+ */
+export function Logo({
+  className,
+  withText = true,
+  variant = 'horizontal',
+}: {
+  className?: string;
+  withText?: boolean;
+  variant?: 'horizontal' | 'stacked';
+}) {
   return (
-    <Link to="/" className={cn('inline-flex items-center gap-3', className)} aria-label="Alta Decants — início">
-      <img src="/logo.svg" alt="" className="size-9" />
-      {withText && <span className="display text-lg tracking-[0.2em] text-gold-light">ALTA DECANTS</span>}
+    <Link to="/" className={cn('inline-flex items-center gap-2.5', className)} aria-label="Alta Decants — início">
+      {!withText ? (
+        <img src="/logo-mark.png" alt="" width={208} height={256} className="h-10 w-auto" />
+      ) : variant === 'stacked' ? (
+        <img src="/logo.png" alt="" width={324} height={640} className="h-32 w-auto" />
+      ) : (
+        <>
+          <img src="/logo-mark.png" alt="" width={208} height={256} className="h-10 w-auto" />
+          <img src="/logo-wordmark.png" alt="" width={301} height={220} className="h-9 w-auto" />
+        </>
+      )}
     </Link>
   );
 }
@@ -48,5 +68,5 @@ export function Vial({ ml, max = 30, className }: { ml: number; max?: number; cl
 }
 
 export function BottleMark({ className }: { className?: string }) {
-  return <img src="/logo.svg" alt="" className={cn('size-20 opacity-60', className)} />;
+  return <img src="/logo-mark.png" alt="" className={cn('h-20 w-auto opacity-60', className)} />;
 }

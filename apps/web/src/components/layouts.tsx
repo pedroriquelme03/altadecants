@@ -12,103 +12,61 @@ import { PORTAL_THEME, useApplyPanelTheme, usePanelTheme, usePortalScheme } from
 import { useSettings, whatsappLink } from '@/lib/settings';
 import { cn } from '@/lib/utils';
 
-const PUBLIC_NAV = [
-  { href: '/', label: 'Início' },
-  { href: '/catalogo', label: 'Catálogo' },
-  { href: '/#sobre', label: 'Sobre nós' },
-  { href: '/#como-funciona', label: 'Como funciona' },
-  { href: '/#contato', label: 'Contato' },
-];
-
 function SiteHeader() {
   const { session, profile } = useAuth();
-  const [open, setOpen] = useState(false);
-  const account = session ? { href: homeFor(profile?.role), label: 'Minha conta' } : { href: '/entrar', label: 'Entrar na minha conta' };
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-4 md:px-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 md:px-8">
         <Logo />
-        <nav className="hidden items-center gap-7 lg:flex" aria-label="Principal">
-          {PUBLIC_NAV.map((item) => (
-            <Link key={item.href} to={item.href} className="text-sm text-muted-foreground transition-colors hover:text-foreground">
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="flex items-center gap-2">
-          <Button asChild size="sm" variant="outline" className="hidden sm:inline-flex">
-            <Link to={account.href}>{account.label}</Link>
+        {session ? (
+          <Button asChild size="sm">
+            <Link to={homeFor(profile?.role)}>Minha conta</Link>
           </Button>
-          <Sheet open={open} onOpenChange={setOpen}>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Abrir menu">
-                <Menu className="size-5" />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="right" className="bg-background">
-              <SheetHeader>
-                <SheetTitle className="display text-xl tracking-[0.2em] text-gold-light">ALTA DECANTS</SheetTitle>
-              </SheetHeader>
-              <nav className="flex flex-col gap-1 px-4" aria-label="Menu">
-                {PUBLIC_NAV.map((item) => (
-                  <Link key={item.href} to={item.href} onClick={() => setOpen(false)} className="border-b py-3.5 text-lg">
-                    {item.label}
-                  </Link>
-                ))}
-                <Button asChild className="mt-5">
-                  <Link to={account.href} onClick={() => setOpen(false)}>
-                    {account.label}
-                  </Link>
-                </Button>
-              </nav>
-            </SheetContent>
-          </Sheet>
-        </div>
+        ) : (
+          <div className="flex items-center gap-1 sm:gap-3">
+            <Button asChild size="sm" variant="ghost">
+              <Link to="/entrar">Entrar</Link>
+            </Button>
+            <Button asChild size="sm">
+              <Link to="/criar-conta">Criar conta</Link>
+            </Button>
+          </div>
+        )}
       </div>
     </header>
   );
 }
 
-// Estrutura adaptada de 21st.dev — shadcnui-blocks/footer-01
 function SiteFooter() {
   const settings = useSettings();
   const whatsapp = whatsappLink(settings.text('company.whatsapp'));
   const instagram = settings.text('company.instagram');
   const legalName = settings.text('company.legal_name');
   const document = settings.text('company.document');
-  const sections = [
-    {
-      title: 'Navegação',
-      links: [
-        { title: 'Catálogo', href: '/catalogo' },
-        { title: 'Como funciona', href: '/#como-funciona' },
-        { title: 'Sobre nós', href: '/#sobre' },
-        { title: 'Dúvidas frequentes', href: '/#faq' },
-      ],
-    },
-    {
-      title: 'Minha conta',
-      links: [
-        { title: 'Entrar', href: '/entrar' },
-        { title: 'Criar minha conta', href: '/criar-conta' },
-        { title: 'Recuperar senha', href: '/recuperar-senha' },
-      ],
-    },
-    {
-      title: 'Legal',
-      links: [
-        { title: 'Política de privacidade', href: '/privacidade' },
-        { title: 'Termos de uso', href: '/termos' },
-      ],
-    },
+  const links = [
+    { title: 'Criar minha conta', href: '/criar-conta' },
+    { title: 'Entrar', href: '/entrar' },
+    { title: 'Política de privacidade', href: '/privacidade' },
+    { title: 'Termos de uso', href: '/termos' },
   ];
   return (
     <footer className="border-t">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 md:grid-cols-[1.4fr_repeat(3,1fr)] md:px-8">
+      <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 py-14 md:flex-row md:items-end md:justify-between md:px-8">
         <div>
-          <Logo />
+          <Logo variant="stacked" />
           <p className="mt-4 max-w-xs text-sm text-muted-foreground">Decants árabes, designer e nicho. {settings.text('company.city')}.</p>
-          <div className="mt-4 flex gap-4 text-sm">
+        </div>
+        <div className="flex flex-col gap-6 md:items-end">
+          <ul className="flex flex-wrap gap-x-6 gap-y-3 text-sm">
+            {links.map((link) => (
+              <li key={link.href}>
+                <Link to={link.href} className="text-muted-foreground transition-colors hover:text-foreground">
+                  {link.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="flex gap-5 text-sm">
             {instagram && (
               <a href={instagram} target="_blank" rel="noreferrer" className="text-primary hover:underline">
                 Instagram
@@ -121,20 +79,6 @@ function SiteFooter() {
             )}
           </div>
         </div>
-        {sections.map(({ title, links }) => (
-          <div key={title}>
-            <h2 className="eyebrow">{title}</h2>
-            <ul className="mt-5 space-y-3 text-sm">
-              {links.map((link) => (
-                <li key={link.href}>
-                  <Link to={link.href} className="text-muted-foreground transition-colors hover:text-foreground">
-                    {link.title}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
       </div>
       <div className="border-t">
         <div className="mx-auto flex max-w-7xl flex-col justify-between gap-2 px-4 py-6 text-xs text-muted-foreground sm:flex-row md:px-8">
@@ -151,7 +95,7 @@ function SiteFooter() {
 
 export function PublicLayout({ ruler }: { ruler?: boolean }) {
   return (
-    <div className="flex min-h-svh flex-col">
+    <div className="site flex min-h-svh flex-col">
       <SiteHeader />
       {ruler && <MlRuler />}
       <main className="flex-1">
@@ -312,7 +256,7 @@ export function PanelLayout({ title, items, footer, themeChoice }: PanelLayoutPr
   const sidebar = (
     <div data-panel-sidebar className="flex h-full flex-col gap-6 p-4">
       <div>
-        <Logo withText={false} className="mb-3" />
+        <Logo variant="stacked" className="mb-3 [&_img]:h-24" />
         <p className="eyebrow">{title}</p>
       </div>
       <div className="scrollbar-hidden -mx-1 min-h-0 flex-1 overflow-y-auto px-1">
