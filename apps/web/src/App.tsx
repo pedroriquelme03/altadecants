@@ -138,7 +138,7 @@ export default function App() {
           <Route path="verificar-email" element={<VerifyEmailPage />} />
           <Route path="recuperar-senha" element={<RecoverPage />} />
           <Route path="redefinir-senha" element={<ResetPasswordPage />} />
-          {import.meta.env.DEV && <Route path="sandbox/pagamento" element={<SandboxCheckoutPage />} />}
+          <Route path="sandbox/pagamento" element={<SandboxCheckoutPage />} />
 
           <Route path="portal" element={<RequireRole roles={['customer']}><PortalLayout /></RequireRole>}>
             <Route index element={<StockPage />} />

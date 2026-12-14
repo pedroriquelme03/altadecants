@@ -42,6 +42,11 @@ const schema = z
     EMAIL_FROM: z.string().default('Alta Decants <envios@altadecants.com.br>'),
 
     PAYMENT_PROVIDER: z.enum(['infinitepay', 'sandbox']).default('sandbox'),
+    // Liga a simulação de pagamento em produção, enquanto a InfinitePay não está configurada.
+    PAYMENT_TEST_MODE: z
+      .string()
+      .default('false')
+      .transform((v) => v === 'true'),
     INFINITEPAY_HANDLE: z.string().optional(),
     INFINITEPAY_API_KEY: z.string().optional(),
     INFINITEPAY_BASE_URL: z.string().url().default('https://api.checkout.infinitepay.io'),

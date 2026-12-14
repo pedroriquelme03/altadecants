@@ -309,6 +309,29 @@ describe('pagamentos pela API', () => {
     expect(pe[0].a).toBe(4);
   });
 
+  it('modo de teste: simula o pagamento em outra instância do servidor, só para o dono do pedido', async () => {
+    const { order, token } = await orderAwaitingPayment();
+    await app.inject({ method: 'POST', url: `/api/orders/${order.id}/checkout`, headers: bearer(token) });
+    const { rows } = await pool.query(`select public_ref from public.charges where order_id = $1`, [order.id]);
+    // Instância nova: não guarda o link criado acima, como acontece entre funções da Vercel.
+    const fresh = await buildApp({ config: config(), db: pool, auth, payments: new SandboxProvider('http://app.test'), emailTransport: () => transport, rateLimit: false });
+    const other = await createCustomer(pool);
+    const stranger = await fresh.inject({ method: 'POST', url: '/api/sandbox/pay', headers: bearer(loginAs(other.userId)), payload: { nsu: rows[0].public_ref } });
+    expect(stranger.statusCode).toBe(404);
+    const res = await fresh.inject({ method: 'POST', url: '/api/sandbox/pay', headers: bearer(token), payload: { nsu: rows[0].public_ref, method: 'pix' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().redirect_url).toContain(`/portal/envios/${order.id}`);
+    const { rows: o } = await pool.query(`select status from public.orders where id = $1`, [order.id]);
+    expect(o[0].status).toBe('paid');
+    await fresh.close();
+  });
+
+  it('em produção o pagamento simulado só existe com PAYMENT_TEST_MODE ligado', () => {
+    const prod = { ...testEnv(), NODE_ENV: 'production', CPF_HASH_SECRET: undefined, CPF_ENCRYPTION_KEY: undefined };
+    expect(createPaymentProvider(loadConfig(prod as NodeJS.ProcessEnv))).toBeInstanceOf(DisabledProvider);
+    expect(createPaymentProvider(loadConfig({ ...prod, PAYMENT_TEST_MODE: 'true' } as NodeJS.ProcessEnv))).toBeInstanceOf(SandboxProvider);
+  });
+
   it('retorno do checkout também confirma, conferindo no provedor', async () => {
     const { order, token } = await orderAwaitingPayment();
     await app.inject({ method: 'POST', url: `/api/orders/${order.id}/checkout`, headers: bearer(token) });

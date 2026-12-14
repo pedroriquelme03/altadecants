@@ -4,7 +4,7 @@ import { SubmitButton } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/client';
 
-/** Só existe em desenvolvimento: substitui o checkout da InfinitePay, que não tem ambiente de testes. */
+/** Checkout simulado: usado em desenvolvimento e em produção com PAYMENT_TEST_MODE, enquanto a InfinitePay não está ligada. */
 export default function SandboxCheckoutPage() {
   const [params] = useSearchParams();
   const [pending, setPending] = useState(false);
@@ -28,7 +28,7 @@ export default function SandboxCheckoutPage() {
       <div className="max-w-md border border-warning/60 p-8">
         <p className="eyebrow text-warning">Ambiente de testes</p>
         <h1 className="display mt-3 text-3xl">Simular pagamento</h1>
-        <p className="mt-3 text-sm text-muted-foreground">Nenhum valor é cobrado. Em produção, o cliente vai para o checkout da InfinitePay.</p>
+        <p className="mt-3 text-sm text-muted-foreground">Nenhum valor é cobrado. Quando a InfinitePay for ligada, o cliente vai para o checkout dela.</p>
         <p className="tabular mt-3 text-xs">{nsu}</p>
         {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
         <div className="mt-6 flex flex-wrap gap-2">

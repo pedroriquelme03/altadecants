@@ -47,7 +47,9 @@ export async function buildApp(deps: AppDeps) {
     // Recursos que ficam desligados por falta de configuração; a API sobe mesmo assim.
     if (vault instanceof UnavailableCpfVault) app.log.warn('CPF_HASH_SECRET/CPF_ENCRYPTION_KEY ausentes: cadastro e login por CPF indisponíveis');
     if (!config.INTERNAL_JOBS_TOKEN) app.log.warn('INTERNAL_JOBS_TOKEN ausente: /internal/jobs desligado');
-    if (config.NODE_ENV === 'production' && config.PAYMENT_PROVIDER === 'sandbox') app.log.warn('InfinitePay não configurada: pagamento online desligado');
+    if (config.NODE_ENV === 'production' && config.PAYMENT_PROVIDER === 'sandbox') {
+      app.log.warn(config.PAYMENT_TEST_MODE ? 'Pagamento em MODO DE TESTE: pagamentos simulados, nada é cobrado' : 'InfinitePay não configurada: pagamento online desligado');
+    }
     if (config.NODE_ENV === 'production' && config.EMAIL_PROVIDER === 'console') app.log.warn('Resend não configurado: e-mails só vão para o log');
   }
   const emails = new EmailService(db, deps.emailTransport(app), config.APP_URL, app.log);
@@ -335,11 +337,24 @@ export async function buildApp(deps: AppDeps) {
 
   if (deps.payments instanceof SandboxProvider) {
     const sandbox = deps.payments;
-    // Existe apenas com PAYMENT_PROVIDER=sandbox, recusado em produção pela configuração.
+    // Existe apenas com o provedor sandbox: em desenvolvimento ou com PAYMENT_TEST_MODE em produção.
     app.post('/api/sandbox/pay', async (request) => {
-      await requireActor(request);
+      const actor = await requireActor(request);
       const body = z.object({ nsu: z.string(), method: z.enum(['pix', 'credit_card']).default('pix') }).parse(request.body);
-      const payment = sandbox.simulatePayment(body.nsu, body.method);
+      const {
+        rows: [charge],
+      } = await db.query(
+        `select ch.amount_cents, ch.provider_slug, ch.order_id, c.user_id
+           from public.charges ch join public.orders o on o.id = ch.order_id join public.customers c on c.id = o.customer_id
+          where ch.public_ref = $1`,
+        [body.nsu],
+      );
+      if (!charge || (actor.role === 'customer' && charge.user_id !== actor.userId)) throw new AppError(404, 'NOT_FOUND', 'Cobrança não encontrada.');
+      const payment = sandbox.simulatePayment(body.nsu, body.method, undefined, {
+        amountCents: charge.amount_cents,
+        slug: charge.provider_slug ?? `sandbox-${body.nsu}`,
+        redirectUrl: `${config.APP_URL}/portal/envios/${charge.order_id}?pagamento=retorno`,
+      });
       await paymentService.handleNotice({
         source: 'webhook',
         event: 'paid',

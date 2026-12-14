@@ -158,8 +158,9 @@ export class SandboxProvider implements PaymentProvider {
   }
 
   /** Simula a aprovação no checkout e devolve os dados que chegariam no webhook. */
-  simulatePayment(orderNsu: string, captureMethod = 'pix', paidAmountCents?: number) {
-    const link = this.links.get(orderNsu);
+  simulatePayment(orderNsu: string, captureMethod = 'pix', paidAmountCents?: number, known?: { amountCents: number; slug: string; redirectUrl: string }) {
+    // Em servidor sem estado (Vercel) o link foi gerado em outra instância: os dados vêm do banco.
+    const link = this.links.get(orderNsu) ?? (known ? { ...known, webhookUrl: '' } : undefined);
     if (!link) throw new ProviderError('Link de sandbox não encontrado');
     const transactionNsu = randomUUID();
     const paid = paidAmountCents ?? link.amountCents;
@@ -198,7 +199,7 @@ export function createPaymentProvider(config: Config): PaymentProvider {
   if (config.PAYMENT_PROVIDER === 'infinitepay') {
     return new InfinitePayProvider(config.INFINITEPAY_HANDLE!, config.INFINITEPAY_API_KEY, config.INFINITEPAY_BASE_URL);
   }
-  // Sandbox simula pagamentos aprovados: nunca em produção.
-  if (config.NODE_ENV === 'production') return new DisabledProvider();
+  // Sandbox simula pagamentos aprovados: em produção só com PAYMENT_TEST_MODE ligado de propósito.
+  if (config.NODE_ENV === 'production' && !config.PAYMENT_TEST_MODE) return new DisabledProvider();
   return new SandboxProvider(config.APP_URL);
 }
