@@ -1,6 +1,6 @@
 import { formatDate, formatDateTime, formatMoney, formatPhone, STOCK_PAYMENT_LABEL, STOCK_PRODUCTION_LABEL } from '@alta/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Eye } from 'lucide-react';
+import { ArrowLeft, Check, Eye } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -12,6 +12,33 @@ import { useOrders } from '@/features/orders/api';
 import { api, must, rpc, supabase } from '@/lib/client';
 import type { Address, Customer, StockItem } from '@/lib/types';
 import { CUSTOMER_STATUS_LABEL } from '@alta/shared';
+
+/** Aprovação rápida na lista, sem vincular a registro importado (isso fica na ficha do cliente). */
+function QuickApproveButton({ customer }: { customer: Customer }) {
+  const client = useQueryClient();
+  const [pending, setPending] = useState(false);
+  if (customer.status !== 'pending_approval' && customer.status !== 'correction_requested') return null;
+  return (
+    <Button
+      size="sm"
+      disabled={pending}
+      onClick={async () => {
+        setPending(true);
+        try {
+          await rpc('approve_customer', { p_customer: customer.id, p_link_imported: null });
+          toast.success(`${customer.full_name} aprovado. O cliente foi avisado por e-mail.`);
+          await Promise.all([client.invalidateQueries({ queryKey: ['customers'] }), client.invalidateQueries({ queryKey: ['overview'] })]);
+        } catch (e) {
+          toast.error((e as Error).message);
+        } finally {
+          setPending(false);
+        }
+      }}
+    >
+      <Check className="size-4" /> {pending ? 'Aprovando…' : 'Aprovar'}
+    </Button>
+  );
+}
 
 export function CustomersPage() {
   const [params, setParams] = useSearchParams();
@@ -64,6 +91,7 @@ export function CustomersPage() {
                   <TableHead>Contato</TableHead>
                   <TableHead>Situação</TableHead>
                   <TableHead>Cadastro</TableHead>
+                  <TableHead className="text-right">Ação</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -83,6 +111,9 @@ export function CustomersPage() {
                       <CustomerStatusBadge status={c.status} />
                     </TableCell>
                     <TableCell className="tabular text-xs text-muted-foreground">{formatDate(c.created_at)}</TableCell>
+                    <TableCell className="text-right">
+                      <QuickApproveButton customer={c} />
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
