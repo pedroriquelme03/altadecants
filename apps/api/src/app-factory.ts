@@ -157,6 +157,12 @@ export async function buildApp(deps: AppDeps) {
       throw error;
     }
 
+    if (!config.SIGNUP_EMAIL_CONFIRMATION) {
+      // O gatilho de auth.users move o cliente para pending_approval ao confirmar o e-mail.
+      await auth.confirmEmail(userId);
+      return reply.status(201).send({ status: 'pending_approval' });
+    }
+
     await emails.sendTransactional('email_verification', input.email, { name: input.full_name, link: verifyLink(tokenHash, 'magiclink') }, customerId);
     return reply.status(201).send({ status: 'pending_email' });
   });

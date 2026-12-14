@@ -14,6 +14,8 @@ export type SignInResult = { ok: true; session: AuthSession; userId: string } | 
 export interface AuthGateway {
   createUnconfirmedUser(input: { email: string; password: string; fullName: string }): Promise<{ userId: string; tokenHash: string }>;
   createConfirmedUser(input: { email: string; fullName: string }): Promise<{ userId: string }>;
+  /** Marca o e-mail como confirmado (usado quando a confirmação por e-mail está desligada). */
+  confirmEmail(userId: string): Promise<void>;
   deleteUser(userId: string): Promise<void>;
   signIn(email: string, password: string): Promise<SignInResult>;
   verificationToken(email: string): Promise<string | null>;
@@ -57,6 +59,10 @@ export function createSupabaseGateway(config: Config): AuthGateway {
         throw new AppError(409, 'USER_CONFLICT', 'Não foi possível criar o usuário. Verifique se o e-mail já está em uso.');
       }
       return { userId: data.user.id };
+    },
+    async confirmEmail(userId) {
+      const { error } = await admin.auth.admin.updateUserById(userId, { email_confirm: true });
+      if (error) throw new AppError(502, 'AUTH_PROVIDER', 'Serviço de autenticação indisponível.');
     },
     async deleteUser(userId) {
       await admin.auth.admin.deleteUser(userId);

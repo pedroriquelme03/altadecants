@@ -121,17 +121,32 @@ export function SignupPage() {
   });
   const { register, watch, setValue, formState } = form;
   const [serverError, setServerError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ email: string; status: string } | null>(null);
 
   const onSubmit = form.handleSubmit(async (values) => {
     setServerError(null);
     try {
-      await api('/api/auth/signup', { body: signupSchema.parse(values) });
-      setDone(values.email);
+      const result = await api<{ status: string }>('/api/auth/signup', { body: signupSchema.parse(values) });
+      setDone({ email: values.email, status: result.status });
     } catch (e) {
       setServerError((e as Error).message);
     }
   });
+
+  if (done?.status === 'pending_approval') {
+    return (
+      <AuthShell title="Cadastro recebido">
+        <div className="space-y-4 border bg-card p-6">
+          <CheckCircle2 className="size-7 text-primary" />
+          <p>Seu cadastro foi enviado para a Alta Decants.</p>
+          <p className="text-sm text-muted-foreground">Assim que ele for aprovado, você já pode entrar no portal com seu CPF e a senha que criou.</p>
+          <Button asChild variant="outline">
+            <Link to="/entrar">Ir para o login</Link>
+          </Button>
+        </div>
+      </AuthShell>
+    );
+  }
 
   if (done) {
     return (
@@ -139,7 +154,7 @@ export function SignupPage() {
         <div className="space-y-4 border bg-card p-6">
           <MailCheck className="size-7 text-primary" />
           <p>
-            Enviamos um link de confirmação para <strong>{done}</strong>.
+            Enviamos um link de confirmação para <strong>{done.email}</strong>.
           </p>
           <p className="text-sm text-muted-foreground">Depois de confirmar, seu cadastro segue para aprovação da Alta Decants. Avisaremos por e-mail assim que o acesso for liberado.</p>
           <Button asChild variant="outline">

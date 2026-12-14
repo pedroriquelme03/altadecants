@@ -28,6 +28,9 @@ function fakeAuth(pool: pg.Pool): AuthGateway & { passwords: Map<string, string>
       const { rows } = await pool.query(`insert into auth.users (email, email_confirmed_at, raw_user_meta_data) values ($1, now(), $2) returning id`, [email, JSON.stringify({ full_name: fullName })]);
       return { userId: rows[0].id };
     },
+    async confirmEmail(userId) {
+      await pool.query(`update auth.users set email_confirmed_at = now() where id = $1`, [userId]);
+    },
     async deleteUser(userId) {
       await pool.query(`delete from auth.users where id = $1`, [userId]);
     },
@@ -60,8 +63,8 @@ let transport: ConsoleTransport;
 let adminToken: string;
 let operator: string;
 
-const config = () =>
-  loadConfig({
+const testEnv = () =>
+  ({
     NODE_ENV: 'test',
     DATABASE_URL: 'x',
     SUPABASE_URL: 'http://localhost:54321',
@@ -73,7 +76,9 @@ const config = () =>
     INFINITEPAY_WEBHOOK_TOKEN: WEBHOOK_TOKEN,
     PAYMENT_PROVIDER: 'sandbox',
     APP_URL: 'http://app.test',
-  } as NodeJS.ProcessEnv);
+    SIGNUP_EMAIL_CONFIRMATION: 'true',
+  }) as NodeJS.ProcessEnv;
+const config = () => loadConfig(testEnv());
 
 const signupBody = (cpf: string, email: string) => ({
   full_name: 'Maria da Silva',
@@ -160,6 +165,31 @@ describe('cadastro e login', () => {
 
     const byEmail = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { identifier: email, password: 'senhaforte1' } });
     expect(byEmail.statusCode).toBe(401);
+  });
+
+  it('com a confirmação de e-mail desligada, o cadastro vai direto para aprovação', async () => {
+    const instance = await buildApp({
+      config: loadConfig({ ...testEnv(), SIGNUP_EMAIL_CONFIRMATION: 'false' }),
+      db: pool,
+      auth,
+      payments: sandbox,
+      emailTransport: () => transport,
+      rateLimit: false,
+    });
+    const email = 'semconfirmacao@teste.local';
+    const sentBefore = transport.sent.length;
+    const res = await instance.inject({ method: 'POST', url: '/api/auth/signup', payload: signupBody('39053344705', email) });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().status).toBe('pending_approval');
+
+    const { rows } = await pool.query(`select status, email_verified_at from public.customers where email = $1`, [email]);
+    expect(rows[0].status).toBe('pending_approval');
+    expect(rows[0].email_verified_at).not.toBeNull();
+    expect(transport.sent.slice(sentBefore).some((s) => s.to === email)).toBe(false);
+
+    const login = await instance.inject({ method: 'POST', url: '/api/auth/login', payload: { identifier: '39053344705', password: 'senhaforte1' } });
+    expect(login.statusCode).toBe(200);
+    await instance.close();
   });
 
   it('não revela existência de CPF nem aceita CPF inválido', async () => {

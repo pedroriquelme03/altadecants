@@ -12,6 +12,11 @@ const schema = z
       .string()
       .default('true')
       .transform((v) => v === 'true'),
+    // Desligada: o cadastro já nasce com e-mail confirmado e vai direto para a fila de aprovação.
+    SIGNUP_EMAIL_CONFIRMATION: z
+      .string()
+      .default('false')
+      .transform((v) => v === 'true'),
 
     DATABASE_URL: z.string().min(1),
     SUPABASE_URL: z.string().url(),
