@@ -2,11 +2,8 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, Check, MessageCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { QueryState } from '@/components/common';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
-import { usePublishedProducts } from '@/features/catalog/api';
-import { CatalogCard } from '@/features/catalog/product-card';
 import { useSettings, whatsappLink } from '@/lib/settings';
 
 const HERO_FALLBACK = 'https://images.unsplash.com/photo-1594035910387-fea47794261f?auto=format&fit=crop&w=1400&q=80';
@@ -85,13 +82,10 @@ function SignupCta({ label = 'Criar minha conta grátis', className }: { label?:
 
 export default function HomePage() {
   const settings = useSettings();
-  const products = usePublishedProducts();
   const reduce = useReducedMotion();
   const whatsapp = whatsappLink(settings.text('company.whatsapp'), 'Olá! Vim pelo site da Alta Decants.');
   const heroImage = settings.text('home.hero_image', HERO_FALLBACK);
   const aboutImage = settings.text('home.about_image', ABOUT_FALLBACK);
-
-  const featured = products.data ? [...products.data.filter((p) => p.is_featured), ...products.data.filter((p) => !p.is_featured)].slice(0, 4) : [];
 
   return (
     <>
@@ -167,31 +161,6 @@ export default function HomePage() {
             ))}
           </ol>
         </div>
-      </Section>
-
-      <Section id="catalogo">
-        <Reveal className="mb-12 max-w-2xl">
-          <h2 className="display text-4xl md:text-6xl">Um pouco do catálogo</h2>
-          <p className="mt-5 text-muted-foreground">Uma amostra das fragrâncias disponíveis. Cadastre-se para ver o catálogo completo, volumes e disponibilidade.</p>
-        </Reveal>
-        <QueryState
-          query={products}
-          rows={2}
-          empty={<p className="border border-dashed py-12 text-center text-muted-foreground">O catálogo está sendo preparado. Crie sua conta para ser avisado das novidades.</p>}
-        >
-          {() => (
-            <div className="grid grid-cols-2 gap-x-4 gap-y-10 md:gap-x-6 lg:grid-cols-4">
-              {featured.map((product, index) => (
-                <Reveal key={product.id} delay={index * 0.08}>
-                  <CatalogCard product={product} />
-                </Reveal>
-              ))}
-            </div>
-          )}
-        </QueryState>
-        <Reveal className="mt-12 flex justify-center">
-          <SignupCta label="Quero ver o catálogo completo" />
-        </Reveal>
       </Section>
 
       <Section id="beneficios">
