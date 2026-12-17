@@ -12,7 +12,6 @@ import { useOverview } from '@/features/admin/overview';
 const pick = <T extends Record<string, unknown>, K extends keyof T>(loader: () => Promise<T>, key: K) =>
   lazy(async () => ({ default: (await loader())[key] as React.ComponentType<any> })) as unknown as T[K];
 
-const HomePage = lazy(() => import('@/pages/public/home'));
 const CatalogPage = lazy(() => import('@/pages/public/catalog'));
 const ProductPage = lazy(() => import('@/pages/public/product'));
 const legal = () => import('@/pages/public/legal');
@@ -122,9 +121,7 @@ export default function App() {
     <BrowserRouter>
       <Suspense fallback={<LoadingState className="mx-auto max-w-4xl p-8" />}>
         <Routes>
-          <Route element={<PublicLayout ruler />}>
-            <Route index element={<HomePage />} />
-          </Route>
+          <Route index element={<LoginPage />} />
           <Route element={<PublicLayout />}>
             <Route path="catalogo" element={<CatalogPage />} />
             <Route path="catalogo/:slug" element={<ProductPage />} />

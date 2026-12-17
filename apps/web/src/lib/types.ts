@@ -110,6 +110,9 @@ export interface OrderRow {
   prep_overdue: boolean;
   post_overdue: boolean;
   has_pending_cancellation: boolean;
+  review_required: boolean;
+  review_approved_at: string | null;
+  review_pending: boolean;
 }
 
 export interface OrderItem {

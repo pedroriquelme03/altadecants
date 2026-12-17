@@ -249,7 +249,7 @@ export const IMPORT_FIELDS = {
     production_status: { label: 'Status de produção', required: true },
     perfume_type: { label: 'Tipo (Árabe, Nicho, Designer, Nacional)', required: false },
     apc: { label: 'APC', required: false },
-    shipping_cost: { label: 'Custo (frete)', required: false },
+    shipping_cost: { label: 'Custo', required: false },
     cost_per_ml: { label: 'R$/ml de custo', required: false },
     notes: { label: 'Obs', required: false },
     external_ref: { label: 'Identificador da venda', required: false },

@@ -58,7 +58,7 @@ const CHAPTERS: Chapter[] = [
       },
       {
         who: 'administracao',
-        text: 'Quando o perfume é vendido, a Natália cadastra direto no sistema, sem planilha. Em Vendas, clica em Nova venda e preenche os mesmos campos da aba VENDAS: data, cliente, perfume, tipo (Árabe, Nicho, Designer ou Nacional), APC, R$/ml, ml, custo (frete), pagamento, situação e obs. O total é calculado sozinho (R$/ml × ml + custo) e pode ser ajustado. Ao salvar, o decant já entra no estoque do cliente.',
+        text: 'Quando o perfume é vendido, a Natália cadastra direto no sistema, sem planilha. Em Vendas, clica em Nova venda, escolhe o perfume, o tipo, o R$/ml e a data, e marca na lista um ou vários clientes. Cada cliente vira uma linha, como na aba VENDAS: APC, ml, custo, total, pagamento, situação e obs. O total é calculado sozinho (R$/ml × ml + custo) e pode ser ajustado. Os padrões de ml, custo, pagamento e situação preenchem as linhas novas, e Aplicar a todos atualiza as que já estão marcadas. Ao salvar, cada cliente recebe a sua venda no estoque.',
         href: { admin: '/admin/vendas' },
         linkLabel: 'Abrir vendas',
       },
@@ -117,7 +117,7 @@ const CHAPTERS: Chapter[] = [
     steps: [
       {
         who: 'cliente',
-        text: 'Lê as regras: a Alta Decants custeia 30% do frete e o prazo de 48 horas para pagar só começa depois da aprovação do valor. Se os produtos passam de R$ 1.000, aparece o aviso de cobertura da caixa. Confirma com Continuar, ou volta ao estoque para dividir em mais de um envio.',
+        text: 'Ao clicar em Solicitar envio, se os produtos passam de R$ 1.000 aparece o aviso de cobertura da caixa para marcar que está ciente. Acima de R$ 2.000, o aviso diz que o pedido será analisado pela produção, e ele só segue depois que a equipe clicar em Liberar pedido. Sempre que abre a página do pedido, o cliente vê as regras em um popup e clica em Li e aceito. Cada aceite fica registrado e aparece no cadastro do cliente, em Aceites registrados.',
       },
       {
         who: 'cliente',
@@ -138,7 +138,7 @@ const CHAPTERS: Chapter[] = [
       },
       {
         who: 'cliente',
-        text: 'No pedido, vê as opções de envio com prazo e a parte que paga (já com os 30% da Alta Decants descontados), escolhe uma e clica em Escolher este frete. A partir daí o pagamento fica disponível por 48 horas.',
+        text: 'No pedido, vê as opções de envio com prazo e a parte que paga (já com os 30% da Alta Decants descontados), escolhe uma e clica em Escolher este frete. A partir daí o pagamento fica disponível por 48 horas. Se não concordar, clica em Recusar frete e escolhe o motivo (valor alto, prazo longo, desistência ou outro). A equipe vê a recusa no pedido, cota de novo e pode aumentar o desconto da empresa antes de reenviar.',
         href: { customer: '/portal/envios' },
         linkLabel: 'Meus envios',
       },

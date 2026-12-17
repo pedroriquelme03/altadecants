@@ -251,41 +251,72 @@ describe('elegibilidade e reservas', () => {
   });
 });
 
-describe('cobertura por caixa', () => {
-  async function readyForRules(amount: number) {
+describe('cobertura, análise de valor e regras', () => {
+  async function request(amount: number, coverage = false) {
     const a = await createCustomer(pool);
     const item = await createStock(pool, a.customerId, { amount });
-    const order = await requestShipment(a.userId, [item]);
-    await asUser(pool, operator, (c) => c.query(`select public.present_shipment($1)`, [order.id]));
-    await asUser(pool, a.userId, (c) => c.query(`select public.confirm_shipment_items($1)`, [order.id]));
+    const order = await requestShipment(a.userId, [item], coverage);
     return { a, order };
   }
 
-  it('até R$ 1.000 segue sem registro de cobertura', async () => {
-    const { a, order } = await readyForRules(98000);
-    const accepted = await asUser(pool, a.userId, async (c) => (await c.query(`select * from public.accept_shipment_rules($1, true)`, [order.id])).rows[0]);
-    expect(accepted.coverage_exceeded).toBe(false);
-    expect(accepted.coverage_accepted_at).toBeNull();
-    expect(accepted.rules_accepted_at).not.toBeNull();
+  it('até R$ 1.000 segue sem aceite de cobertura nem análise', async () => {
+    const { order } = await request(98000);
+    expect(order.coverage_exceeded).toBe(false);
+    expect(order.review_required).toBe(false);
+    const { rows } = await pool.query(`select * from public.rule_acceptances where order_id = $1`, [order.id]);
+    expect(rows).toHaveLength(0);
   });
 
-  it('acima de R$ 1.000 exige aceite e registra versão do texto', async () => {
-    const { a, order } = await readyForRules(108000);
+  it('acima de R$ 1.000 exige o aceite já na solicitação e registra no histórico', async () => {
+    const a = await createCustomer(pool);
+    const item = await createStock(pool, a.customerId, { amount: 108000 });
+    await expect(requestShipment(a.userId, [item], false)).rejects.toSatisfy((e) => errorCode(e) === 'COVERAGE_NOT_ACCEPTED');
+    const order = await requestShipment(a.userId, [item], true);
+    expect(order.coverage_exceeded).toBe(true);
+    expect(order.coverage_accepted_at).not.toBeNull();
+    expect(order.coverage_text_version).toBe('2026-10-31');
+    expect(order.review_required).toBe(false);
+    const { rows } = await pool.query(`select kind, text from public.rule_acceptances where order_id = $1`, [order.id]);
+    expect(rows.map((r) => r.kind)).toEqual(['coverage']);
+    expect(rows[0].text).toContain('R$ 1.000');
+  });
+
+  it('acima de R$ 2.000 o pedido fica travado até a produção liberar', async () => {
+    const { a, order } = await request(250000, true);
+    expect(order.review_required).toBe(true);
+    const { rows: kinds } = await pool.query(`select kind from public.rule_acceptances where order_id = $1 order by kind`, [order.id]);
+    expect(kinds.map((r) => r.kind)).toEqual(['coverage', 'high_value']);
+
+    await expect(asUser(pool, operator, (c) => c.query(`select public.present_shipment($1)`, [order.id]))).rejects.toSatisfy((e) => errorCode(e) === 'REVIEW_PENDING');
+    await expect(asUser(pool, a.userId, (c) => c.query(`select public.approve_order_review($1)`, [order.id]))).rejects.toSatisfy((e) => errorCode(e) === 'FORBIDDEN');
+
+    const approved = await asUser(pool, operator, async (c) => (await c.query(`select * from public.approve_order_review($1)`, [order.id])).rows[0]);
+    expect(approved.review_approved_at).not.toBeNull();
+    const { rows: view } = await pool.query(`select review_pending from public.v_orders where id = $1`, [order.id]);
+    expect(view[0].review_pending).toBe(false);
+    await asUser(pool, operator, (c) => c.query(`select public.present_shipment($1)`, [order.id]));
+  });
+
+  it('as regras podem ser aceitas a qualquer momento e cada aceite fica registrado', async () => {
+    const { a, order } = await request(5000);
     await expect(asUser(pool, a.userId, (c) => c.query(`select public.accept_shipment_rules($1, false)`, [order.id]))).rejects.toSatisfy(
-      (e) => errorCode(e) === 'COVERAGE_NOT_ACCEPTED',
+      (e) => errorCode(e) === 'RULES_NOT_ACCEPTED',
     );
-    const accepted = await asUser(pool, a.userId, async (c) => (await c.query(`select * from public.accept_shipment_rules($1, true)`, [order.id])).rows[0]);
-    expect(accepted.coverage_exceeded).toBe(true);
-    expect(accepted.coverage_accepted_at).not.toBeNull();
-    expect(accepted.coverage_text_version).toBe('2026-10-31');
-    expect(accepted.coverage_text).toContain('R$ 1.000');
-  });
+    const first = await asUser(pool, a.userId, async (c) => (await c.query(`select * from public.accept_shipment_rules($1, true)`, [order.id])).rows[0]);
+    expect(first.rules_accepted_at).not.toBeNull();
+    const second = await asUser(pool, a.userId, async (c) => (await c.query(`select * from public.accept_shipment_rules($1, true)`, [order.id])).rows[0]);
+    expect(second.rules_accepted_at).toEqual(first.rules_accepted_at);
 
-  it('não bloqueia pelo valor: R$ 3.000 com aceite é permitido', async () => {
-    const { a, order } = await readyForRules(300000);
-    const accepted = await asUser(pool, a.userId, async (c) => (await c.query(`select * from public.accept_shipment_rules($1, true)`, [order.id])).rows[0]);
-    expect(accepted.status).toBe('requested');
-    expect(accepted.coverage_exceeded).toBe(true);
+    const { rows } = await pool.query(`select kind, text, text_version, user_id from public.rule_acceptances where order_id = $1`, [order.id]);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ kind: 'shipment_rules', text_version: '2026-12-17', user_id: a.userId });
+    expect(rows[0].text).toContain('custeia');
+
+    const own = await asUser(pool, a.userId, async (c) => (await c.query(`select count(*)::int as n from public.rule_acceptances`)).rows[0].n);
+    expect(own).toBe(2);
+    const other = await createCustomer(pool);
+    const foreign = await asUser(pool, other.userId, async (c) => (await c.query(`select count(*)::int as n from public.rule_acceptances`)).rows[0].n);
+    expect(foreign).toBe(0);
   });
 });
 
@@ -741,5 +772,26 @@ describe('frete pela SuperFrete: opções e escolha do cliente', () => {
       { status: 'discarded', n: 2 },
       { status: 'offered', n: 1 },
     ]);
+  });
+  it('cliente recusa com motivo e a equipe reenvia com desconto maior', async () => {
+    const a = await createCustomer(pool);
+    const order = await requestShipment(a.userId, [await createStock(pool, a.customerId)]);
+    await untilBox(order.id, a.userId);
+    await asUser(pool, operator, (c) => c.query(`select public.publish_freight_options($1, $2)`, [order.id, JSON.stringify(options)]));
+
+    await expect(asUser(pool, a.userId, (c) => c.query(`select public.reject_freight($1, 'other', null)`, [order.id]))).rejects.toSatisfy((e) => errorCode(e) === 'VALIDATION');
+    await expect(asUser(pool, operator, (c) => c.query(`select public.reject_freight($1, 'price_high', null)`, [order.id]))).rejects.toSatisfy((e) => errorCode(e) === 'FORBIDDEN');
+    await asUser(pool, a.userId, (c) => c.query(`select public.reject_freight($1, 'price_high', null)`, [order.id]));
+
+    const { rows: statuses } = await pool.query(`select distinct status from public.freight_options where order_id = $1`, [order.id]);
+    expect(statuses.map((r) => r.status)).toEqual(['rejected']);
+    const seen = await asUser(pool, a.userId, (c) => c.query(`select reason from public.freight_rejections where order_id = $1`, [order.id]));
+    expect(seen.rows).toEqual([{ reason: 'price_high' }]);
+    await expect(asUser(pool, a.userId, (c) => c.query(`select public.reject_freight($1, 'price_high', null)`, [order.id]))).rejects.toSatisfy((e) => errorCode(e) === 'INVALID_STATE');
+
+    await expect(asUser(pool, operator, (c) => c.query(`select public.publish_freight_options($1, $2, 120)`, [order.id, JSON.stringify(options)]))).rejects.toSatisfy((e) => errorCode(e) === 'VALIDATION');
+    const again = await asUser(pool, operator, (c) => c.query(`select * from public.publish_freight_options($1, $2, 60)`, [order.id, JSON.stringify(options)]));
+    expect(again.rows[0]).toMatchObject({ subsidy_pct: '60.00', customer_share_cents: 2179 - Math.round(2179 * 0.6) });
+    expect(await statusOf(order.id)).toBe('awaiting_quote');
   });
 });

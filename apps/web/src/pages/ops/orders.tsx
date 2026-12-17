@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { useOrderDetail, useOrderInvalidate, useOrders } from '@/features/orders/api';
 import { SuperFreteQuotePanel } from '@/features/orders/freight-options';
+import { RuleAcceptances } from '@/features/orders/rules';
 import { GenerateSuperFreteLabel, SuperFreteLabelSummary, useSuperFreteLabel } from '@/features/orders/superfrete-label';
 import { AddressPanel, FreightBreakdown, OrderHistory, OrderItemsTable, OrderTimeline } from '@/features/orders/parts';
 import { useAuth } from '@/lib/auth';
@@ -94,6 +95,7 @@ export function OrdersListPage({ base, title, description }: { base: string; tit
                   <TableHead>Cliente</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Itens</TableHead>
+                  <TableHead className="text-right">Valor</TableHead>
                   <TableHead>Solicitado</TableHead>
                   <TableHead>Prazo</TableHead>
                 </TableRow>
@@ -109,8 +111,10 @@ export function OrdersListPage({ base, title, description }: { base: string; tit
                     <TableCell>{order.customer_name}</TableCell>
                     <TableCell>
                       <OrderStatusBadge status={order.status} />
+                      {order.review_pending && <span className="ml-1"><SoftBadge tone="warn">Em análise</SoftBadge></span>}
                     </TableCell>
                     <TableCell className="tabular text-right">{order.items_count}</TableCell>
+                    <TableCell className="tabular whitespace-nowrap text-right">{formatMoney(order.items_total_cents)}</TableCell>
                     <TableCell className="tabular text-xs text-muted-foreground">
                       {formatDateTime(order.requested_at)}
                       <span className="block">há {daysSince(order.requested_at)} d</span>
@@ -246,10 +250,20 @@ function QuoteForm({ order, onDone }: { order: OrderRow; onDone: () => Promise<u
 function NextStep({ order, onDone, box }: { order: OrderRow; box: ReturnType<typeof useOpsExtras>['data'] extends infer T ? (T extends { box: infer B } ? B : null) : null; onDone: () => Promise<unknown> }) {
   switch (order.status) {
     case 'requested':
+      if (order.review_pending) {
+        return (
+          <Panel title="Análise da produção">
+            <p className="mb-3 text-sm text-muted-foreground">
+              Pedido de {formatMoney(order.items_total_cents)}, acima do limite de análise. O cliente já foi avisado. Libere depois de conferir com a produção; se não for seguir, recuse pelo cancelamento.
+            </p>
+            <SubmitAction label="Liberar pedido" action={() => rpc('approve_order_review', { p_order: order.id })} onDone={onDone} />
+          </Panel>
+        );
+      }
       if (!order.items_presented_at) {
         return (
           <Panel title="Mostrar itens ao cliente">
-            <p className="mb-3 text-sm text-muted-foreground">Mostre os itens deste pedido e o status de cada um. O cliente confirma o envio antes das regras e dos dados.</p>
+            <p className="mb-3 text-sm text-muted-foreground">Mostre os itens deste pedido e o status de cada um. O cliente confirma o envio e depois envia os dados.</p>
             <SubmitAction label="Mostrar itens e status" action={() => rpc('present_shipment', { p_order: order.id })} onDone={onDone} />
           </Panel>
         );
@@ -257,14 +271,14 @@ function NextStep({ order, onDone, box }: { order: OrderRow; box: ReturnType<typ
       if (!order.items_confirmed_at) {
         return (
           <Panel title="Aguardando o cliente">
-            <p className="text-sm text-muted-foreground">Os itens foram mostrados. O próximo passo é a confirmação do cliente, depois as regras e os dados de envio.</p>
+            <p className="text-sm text-muted-foreground">Os itens foram mostrados. O próximo passo é a confirmação do cliente e depois os dados de envio.</p>
           </Panel>
         );
       }
       if (!order.rules_accepted_at || !order.shipping_data_confirmed_at) {
         return (
           <Panel title="Aguardando o cliente">
-            <p className="text-sm text-muted-foreground">{order.rules_accepted_at ? 'Regras aceitas. Falta o cliente enviar os dados do destinatário.' : 'Itens confirmados. O cliente ainda precisa aceitar as regras do envio.'}</p>
+            <p className="text-sm text-muted-foreground">{order.rules_accepted_at ? 'Itens confirmados. Falta o cliente enviar os dados do destinatário.' : 'Itens confirmados. O cliente ainda precisa aceitar as regras (popup ao abrir o pedido) e enviar os dados.'}</p>
           </Panel>
         );
       }
@@ -544,6 +558,9 @@ export function OrderWorkbenchPage({ base }: { base: string }) {
           <Panel title="Produtos">
             <OrderItemsTable items={items} total={order.items_total_cents} />
             {order.coverage_exceeded && <p className="mt-3 text-sm text-warning">Acima do limite de cobertura: aceite registrado em {formatDateTime(order.coverage_accepted_at)} (versão {order.coverage_text_version}).</p>}
+          </Panel>
+          <Panel title="Aceites do cliente neste pedido">
+            <RuleAcceptances orderId={order.id} />
           </Panel>
           <Panel title="Frete e pagamento">
             <FreightBreakdown order={order} staff />

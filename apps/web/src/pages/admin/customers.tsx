@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useOrders } from '@/features/orders/api';
 import { api, must, rpc, supabase } from '@/lib/client';
 import type { Address, Customer, StockItem } from '@/lib/types';
+import { RuleAcceptances } from '@/features/orders/rules';
 import { CUSTOMER_STATUS_LABEL } from '@alta/shared';
 
 /** Aprovação rápida na lista, sem vincular a registro importado (isso fica na ficha do cliente). */
@@ -429,6 +430,9 @@ export function CustomerDetailPage() {
               </ul>
             )}
           </QueryState>
+        </Panel>
+        <Panel title="Aceites registrados" className="lg:col-span-2">
+          <RuleAcceptances customerId={id} />
         </Panel>
       </div>
     </div>

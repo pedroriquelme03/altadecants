@@ -297,6 +297,9 @@ const SETTING_GROUPS: { title: string; keys: { key: string; label: string; type?
       { key: 'coverage.limit_cents', label: 'Limite de cobertura por caixa (centavos)', type: 'number' },
       { key: 'coverage.text', label: 'Texto do aceite de cobertura', type: 'textarea', hint: 'Ao alterar, atualize a versão: ela é registrada em cada aceite.' },
       { key: 'coverage.text_version', label: 'Versão do texto' },
+      { key: 'review.limit_cents', label: 'Análise da produção acima de (centavos)', type: 'number', hint: 'Pedidos acima deste valor só seguem depois de liberados pela equipe.' },
+      { key: 'review.text', label: 'Aviso de análise mostrado ao cliente', type: 'textarea' },
+      { key: 'rules.text_version', label: 'Versão das regras do envio', hint: 'Registrada em cada aceite das regras.' },
     ],
   },
   {

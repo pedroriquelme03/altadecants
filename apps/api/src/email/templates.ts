@@ -108,7 +108,7 @@ export function renderEmail(template: string, payload: Payload, appUrl: string):
       return layout(
         appUrl,
         `Pedido postado — ${payload.order_number}`,
-        [greeting, 'Seu pedido foi postado. Acompanhe a entrega com o código de rastreio.'],
+        [greeting, 'Seu pedido foi postado. Clique em Rastrear pedido para ver o status atualizado da entrega no site oficial da transportadora.'],
         { label: 'Rastrear pedido', href: String(payload.tracking_url) },
         [
           ['Transportadora', String(payload.carrier)],
