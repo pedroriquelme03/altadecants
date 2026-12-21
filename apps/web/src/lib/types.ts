@@ -154,6 +154,8 @@ export interface Product {
   availability: 'available' | 'on_request' | 'unavailable';
   is_featured: boolean;
   sort_order: number;
+  code: string | null;
+  perfume_type: string | null;
   brand?: { id: string; name: string } | null;
   category?: { id: string; name: string } | null;
   family?: { id: string; name: string } | null;

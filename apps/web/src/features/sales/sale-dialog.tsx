@@ -14,6 +14,11 @@ import { rpc } from '@/lib/client';
 import type { Customer, StockItem } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
+interface PerfumeInfo {
+  code: string | null;
+  type: string | null;
+}
+
 const normalize = (value: string) =>
   value
     .normalize('NFD')
@@ -29,9 +34,12 @@ function SearchPicker({
   onChange,
   placeholder,
   emptyText,
+  details,
 }: {
   id: string;
   options: string[];
+  /** Código (também pesquisável) e texto extra exibidos ao lado do nome. */
+  details?: Map<string, PerfumeInfo>;
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
@@ -40,14 +48,19 @@ function SearchPicker({
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const [typing, setTyping] = useState(false);
+  const codeOf = (name: string) => normalize(details?.get(name)?.code ?? '');
   const options = useMemo(() => {
     const term = normalize(value);
     const exact = all.some((o) => normalize(o) === term);
-    return exact || !term ? all : all.filter((o) => normalize(o).includes(term));
-  }, [all, value]);
+    // Ao reabrir um campo já preenchido mostra tudo; enquanto digita, filtra por nome ou código.
+    if (!term || (exact && !typing)) return all;
+    return all.filter((o) => normalize(o).includes(term) || normalize(details?.get(o)?.code ?? '').includes(term));
+  }, [all, value, typing, details]);
 
   const choose = (name: string) => {
     onChange(name);
+    setTyping(false);
     setOpen(false);
   };
 
@@ -65,8 +78,15 @@ function SearchPicker({
         required
         onFocus={() => setOpen(true)}
         onClick={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
+        onBlur={() => {
+          setOpen(false);
+          setTyping(false);
+          // Digitou só o código e saiu do campo: troca pelo nome do perfume.
+          const byCode = value.trim() ? all.find((o) => codeOf(o) === normalize(value)) : undefined;
+          if (byCode) onChange(byCode);
+        }}
         onChange={(e) => {
+          setTyping(true);
           onChange(e.target.value);
           setActive(0);
           setOpen(true);
@@ -82,7 +102,7 @@ function SearchPicker({
           } else if (e.key === 'Enter' && open && options[active]) {
             e.preventDefault();
             // Nome digitado por inteiro: vale o que foi digitado, não o primeiro da lista.
-            const exact = active === 0 ? options.find((o) => normalize(o) === normalize(value)) : undefined;
+            const exact = active === 0 ? options.find((o) => normalize(o) === normalize(value) || codeOf(o) === normalize(value)) : undefined;
             choose(exact ?? options[active]);
           } else if (e.key === 'Escape' && open) {
             e.stopPropagation();
@@ -108,6 +128,11 @@ function SearchPicker({
                 }}
               >
                 {option}
+                {details?.get(option) && (
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {[details.get(option)!.code, PERFUME_TYPE_LABEL[details.get(option)!.type ?? '']].filter(Boolean).join(' · ')}
+                  </span>
+                )}
               </li>
             ))
           )}
@@ -177,14 +202,8 @@ function SaleForm({ item, customers, history, onDone, onSaved }: { item: StockIt
 
   const customersByName = useMemo(() => new Map(customers.map((c) => [c.full_name.trim().toLowerCase(), c])), [customers]);
   const customerNames = useMemo(() => [...new Set(customers.map((c) => c.full_name))], [customers]);
-  const catalog = useAllProducts();
-  const perfumes = useMemo(() => {
-    const map = new Map<string, string | null>();
-    for (const sale of history) if (!map.has(sale.product_name)) map.set(sale.product_name, sale.perfume_type);
-    for (const p of catalog.data ?? []) if (!map.has(p.name)) map.set(p.name, null);
-    return map;
-  }, [history, catalog.data]);
-  const perfumeNames = useMemo(() => [...perfumes.keys()].sort((a, b) => a.localeCompare(b, 'pt-BR')), [perfumes]);
+  const perfumes = usePerfumes(history);
+  const perfumeNames = useMemo(() => sortedNames(perfumes), [perfumes]);
 
   const num = (value: string) => {
     const n = Number(value.includes(',') ? value.replace(/\./g, '').replace(',', '.') : value);
@@ -261,11 +280,11 @@ function SaleForm({ item, customers, history, onDone, onSaved }: { item: StockIt
           options={perfumeNames}
           value={product}
           onChange={(name) => {
+            setType(typeAfterChange(perfumes, product, name, type));
             setProduct(name);
-            const known = perfumes.get(name);
-            if (known && !type) setType(known);
           }}
-          placeholder="Clique ou digite o nome do perfume"
+          details={perfumes}
+          placeholder="Digite o nome ou o código do perfume"
           emptyText="Perfume novo: pode digitar o nome completo."
         />
       </Field>
@@ -364,11 +383,25 @@ const parseNumber = (value: string) => {
 function usePerfumes(history: StockItem[]) {
   const catalog = useAllProducts();
   return useMemo(() => {
-    const map = new Map<string, string | null>();
-    for (const sale of history) if (!map.has(sale.product_name)) map.set(sale.product_name, sale.perfume_type);
-    for (const p of catalog.data ?? []) if (!map.has(p.name)) map.set(p.name, null);
+    const map = new Map<string, PerfumeInfo>();
+    for (const sale of history) {
+      const known = map.get(sale.product_name);
+      if (!known) map.set(sale.product_name, { code: null, type: sale.perfume_type });
+      else if (!known.type) known.type = sale.perfume_type;
+    }
+    // O cadastro do perfume prevalece sobre o que foi digitado nas vendas.
+    for (const p of catalog.data ?? []) map.set(p.name, { code: p.code, type: p.perfume_type ?? map.get(p.name)?.type ?? null });
     return map;
   }, [history, catalog.data]);
+}
+
+const sortedNames = (perfumes: Map<string, PerfumeInfo>) => [...perfumes.keys()].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+
+/** Tipo ao trocar de perfume: usa o vinculado; se o novo não tem, descarta o que veio do perfume anterior. */
+function typeAfterChange(perfumes: Map<string, PerfumeInfo>, previous: string, next: string, current: string) {
+  const linked = perfumes.get(next)?.type;
+  if (linked) return linked;
+  return current && perfumes.get(previous)?.type === current ? '' : current;
 }
 
 /** Lista pesquisável que permite marcar vários clientes; a lista continua aberta para marcar o próximo. */
@@ -478,7 +511,7 @@ const cellInput = 'h-8 w-full border bg-background px-2 text-sm tabular';
  */
 function NewSalesForm({ customers, history, onDone, onSaved }: { customers: Customer[]; history: StockItem[]; onDone: () => void; onSaved: () => Promise<unknown> }) {
   const perfumes = usePerfumes(history);
-  const perfumeNames = useMemo(() => [...perfumes.keys()].sort((a, b) => a.localeCompare(b, 'pt-BR')), [perfumes]);
+  const perfumeNames = useMemo(() => sortedNames(perfumes), [perfumes]);
   const [saleDate, setSaleDate] = useState(today());
   const [product, setProduct] = useState('');
   const [type, setType] = useState('');
@@ -574,11 +607,11 @@ function NewSalesForm({ customers, history, onDone, onSaved }: { customers: Cust
             options={perfumeNames}
             value={product}
             onChange={(name) => {
+              setType(typeAfterChange(perfumes, product, name, type));
               setProduct(name);
-              const known = perfumes.get(name);
-              if (known && !type) setType(known);
             }}
-            placeholder="Clique ou digite o nome do perfume"
+            details={perfumes}
+            placeholder="Digite o nome ou o código do perfume"
             emptyText="Perfume novo: pode digitar o nome completo."
           />
         </Field>

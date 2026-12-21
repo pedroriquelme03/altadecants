@@ -1,3 +1,4 @@
+import { PERFUME_TYPE_LABEL } from '@alta/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, ArrowLeft, Eye, EyeOff, ImagePlus, Plus, Star, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -29,7 +30,7 @@ export function CatalogAdminPage() {
     await client.invalidateQueries({ queryKey: ['catalog'] });
   }
 
-  const rows = (query.data ?? []).filter((p) => !search.trim() || `${p.name} ${p.brand?.name ?? ''}`.toLowerCase().includes(search.toLowerCase()));
+  const rows = (query.data ?? []).filter((p) => !search.trim() || `${p.name} ${p.code ?? ''} ${p.brand?.name ?? ''}`.toLowerCase().includes(search.toLowerCase()));
 
   return (
     <div>
@@ -52,7 +53,7 @@ export function CatalogAdminPage() {
           <TabsTrigger value="families">Famílias olfativas</TabsTrigger>
         </TabsList>
         <TabsContent value="products" className="mt-6">
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar perfume ou marca" aria-label="Buscar no catálogo" className="mb-4 max-w-md" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar perfume, código ou marca" aria-label="Buscar no catálogo" className="mb-4 max-w-md" />
           <QueryState
             query={query}
             isEmpty={() => rows.length === 0}
@@ -74,6 +75,8 @@ export function CatalogAdminPage() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Perfume</TableHead>
+                      <TableHead>Código</TableHead>
+                      <TableHead>Tipo</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Disponibilidade</TableHead>
                       <TableHead className="text-right">Ações</TableHead>
@@ -95,6 +98,8 @@ export function CatalogAdminPage() {
                             </div>
                           </div>
                         </TableCell>
+                        <TableCell className="tabular text-sm">{product.code ?? '—'}</TableCell>
+                        <TableCell className="text-sm">{PERFUME_TYPE_LABEL[product.perfume_type ?? ''] ?? '—'}</TableCell>
                         <TableCell>
                           <SoftBadge tone={product.status === 'published' ? 'ok' : undefined}>{STATUS_LABEL[product.status]}</SoftBadge>
                         </TableCell>
@@ -266,6 +271,8 @@ export function ProductEditPage() {
     const values = {
       name,
       slug: String(d.get('slug') || slugify(name)),
+      code: String(d.get('code') ?? '').trim() || null,
+      perfume_type: d.get('perfume_type') || null,
       brand_id: d.get('brand_id') || null,
       category_id: d.get('category_id') || null,
       family_id: d.get('family_id') || null,
@@ -286,7 +293,7 @@ export function ProductEditPage() {
     setError(null);
     try {
       const saved = isNew ? await supabase.from('products').insert(values).select('id').single() : await supabase.from('products').update(values).eq('id', id!).select('id').single();
-      if (saved.error) throw new Error(saved.error.code === '23505' ? 'Já existe um perfume com este endereço (slug).' : saved.error.message);
+      if (saved.error) throw new Error(saved.error.code === '23505' ? 'Já existe um perfume com este código ou endereço (slug).' : saved.error.message);
       const productId = saved.data.id as string;
 
       must(await supabase.from('product_volumes').delete().eq('product_id', productId));
@@ -319,6 +326,17 @@ export function ProductEditPage() {
           <Panel title="Informações">
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField name="name" label="Nome" required defaultValue={product?.name} className="sm:col-span-2" />
+              <TextField name="code" label="Código" hint="Opcional. Dá para buscar por ele na Nova venda." defaultValue={product?.code ?? ''} />
+              <Field label="Tipo" id="perfume_type" hint="Preenche o tipo sozinho na Nova venda.">
+                <NativeSelect id="perfume_type" name="perfume_type" defaultValue={product?.perfume_type ?? ''}>
+                  <option value="">Selecione</option>
+                  {Object.entries(PERFUME_TYPE_LABEL).map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
               <Field label="Marca" id="brand_id">
                 <NativeSelect id="brand_id" name="brand_id" defaultValue={product?.brand_id ?? ''}>
                   <option value="">Selecione</option>
