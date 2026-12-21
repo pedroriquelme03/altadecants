@@ -1,6 +1,6 @@
 import { formatDate, formatDateTime, formatMoney, formatPhone, STOCK_PAYMENT_LABEL, STOCK_PRODUCTION_LABEL } from '@alta/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Eye } from 'lucide-react';
+import { ArrowLeft, Check, Eye, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useOrders } from '@/features/orders/api';
 import { api, must, rpc, supabase } from '@/lib/client';
 import type { Address, Customer, StockItem } from '@/lib/types';
+import { NewCustomerDialog } from '@/features/customers/new-customer-dialog';
 import { RuleAcceptances } from '@/features/orders/rules';
 import { CUSTOMER_STATUS_LABEL } from '@alta/shared';
 
@@ -45,6 +46,7 @@ export function CustomersPage() {
   const [params, setParams] = useSearchParams();
   const status = params.get('status') ?? 'accounts';
   const search = params.get('busca') ?? '';
+  const [creating, setCreating] = useState(false);
   const query = useQuery({
     queryKey: ['customers'],
     queryFn: async () => must(await supabase.from('customers').select('*').neq('status', 'merged').order('created_at', { ascending: false }).limit(5000)) as Customer[],
@@ -66,7 +68,16 @@ export function CustomersPage() {
 
   return (
     <div>
-      <PageHeader title="Clientes" description="Aprove cadastros, vincule registros importados e gerencie contas." />
+      <PageHeader
+        title="Clientes"
+        description="Aprove cadastros, vincule registros importados e gerencie contas."
+        actions={
+          <Button onClick={() => setCreating(true)}>
+            <Plus className="size-4" /> Cadastrar cliente
+          </Button>
+        }
+      />
+      <NewCustomerDialog open={creating} onOpenChange={setCreating} />
       <div className="mb-6 grid gap-3 sm:grid-cols-[2fr_1fr]">
         <Input value={search} onChange={(e) => set('busca', e.target.value)} placeholder="Buscar por nome, e-mail, telefone ou CPF parcial" aria-label="Buscar clientes" />
         <NativeSelect value={status} onChange={(e) => set('status', e.target.value)} aria-label="Filtrar por situação">

@@ -124,8 +124,9 @@ export const STOCK_PAYMENT_LABEL: Record<string, string> = {
 };
 
 export const STOCK_PRODUCTION_LABEL: Record<string, string> = {
-  to_decant: 'Para decantar',
-  to_label: 'Para adesivar',
+  to_arrive: 'CHEGAR',
+  to_decant: 'DECANTAR',
+  to_label: 'ADESIVAR',
   stock: 'Estoque',
   shipped: 'Enviado',
   delivered: 'Entregue',
@@ -205,6 +206,10 @@ export const signupSchema = z.object({
 });
 export type SignupInput = z.input<typeof signupSchema>;
 
+/** Cliente cadastrado pela equipe: os termos são aceitos por ele no primeiro acesso. */
+export const adminCustomerSchema = signupSchema.omit({ accept_terms: true });
+export type AdminCustomerInput = z.input<typeof adminCustomerSchema>;
+
 export const loginSchema = z.object({
   identifier: z.string().trim().min(3).max(160),
   password: z.string().min(1).max(200),
@@ -261,7 +266,7 @@ export type ImportKind = keyof typeof IMPORT_FIELDS;
 
 export const STOCK_PAYMENT_VALUES = ['paid', 'pending', 'charged', 'partner', 'house_stock', 'cancelled'] as const;
 export type StockPaymentStatus = (typeof STOCK_PAYMENT_VALUES)[number];
-export const STOCK_PRODUCTION_VALUES = ['to_decant', 'to_label', 'stock', 'shipped', 'delivered', 'to_buy', 'customs', 'stolen', 'unavailable'] as const;
+export const STOCK_PRODUCTION_VALUES = ['to_arrive', 'to_decant', 'to_label', 'stock', 'shipped', 'delivered', 'to_buy', 'customs', 'stolen', 'unavailable'] as const;
 export type StockProductionStatus = (typeof STOCK_PRODUCTION_VALUES)[number];
 
 export const importConfigSchema = z.object({
@@ -364,6 +369,8 @@ export const DEFAULT_PRODUCTION_VALUES: Record<string, StockProductionStatus> = 
   roubado: 'stolen',
   estoque: 'stock',
   'em estoque': 'stock',
+  chegar: 'to_arrive',
+  'a chegar': 'to_arrive',
   'para decantar': 'to_decant',
   decantar: 'to_decant',
   'para adesivar': 'to_label',

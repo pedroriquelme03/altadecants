@@ -35,11 +35,11 @@ const CHAPTERS: Chapter[] = [
       },
       {
         who: 'cliente',
-        text: 'Abre o e-mail e confirma o endereço. Enquanto o e-mail não estiver confirmado, a situação fica em Aguardando e-mail e a aprovação não aparece.',
+        text: 'Lê e aceita as regras do envio, do seguro e dos pedidos de valor alto. O aceite fica registrado.',
       },
       {
         who: 'administracao',
-        text: 'Em Clientes, filtra Aguardando aprovação, abre a pessoa e clica em Aprovar cadastro. Se o nome já existir na planilha importada, usa Aprovar e vincular para juntar o registro à conta. Correção solicitada devolve o cadastro para ajuste. Recusar cadastro encerra o acesso.',
+        text: 'Em Clientes, filtra Aguardando aprovação, abre a pessoa e clica em Aprovar cadastro. Também dá para criar a conta em Cadastrar cliente: ela já sai aprovada, com uma senha provisória para enviar ao cliente. Se o nome já existir na planilha importada, usa Aprovar e vincular para juntar o registro à conta. Correção solicitada devolve o cadastro para ajuste. Recusar cadastro encerra o acesso.',
         href: { admin: '/admin/clientes?status=pending_approval' },
         linkLabel: 'Abrir clientes',
       },
@@ -58,13 +58,13 @@ const CHAPTERS: Chapter[] = [
       },
       {
         who: 'administracao',
-        text: 'Quando o perfume é vendido, a Natália cadastra direto no sistema, sem planilha. Em Vendas, clica em Nova venda, escolhe o perfume, o tipo, o R$/ml e a data, e marca na lista um ou vários clientes. Cada cliente vira uma linha, como na aba VENDAS: APC, ml, custo, total, pagamento, situação e obs. O total é calculado sozinho (R$/ml × ml + custo) e pode ser ajustado. Os padrões de ml, custo, pagamento e situação preenchem as linhas novas, e Aplicar a todos atualiza as que já estão marcadas. Ao salvar, cada cliente recebe a sua venda no estoque.',
+        text: 'Quando o perfume é vendido, a Natália cadastra direto no sistema, sem planilha. Em Vendas, clica em Nova venda, escolhe o perfume, o tipo, o R$/ml e a data, e marca na lista um ou vários clientes. Cada cliente vira uma linha, como na aba VENDAS: APC, ml, custo, total, pagamento, situação e obs. O total é calculado sozinho (R$/ml × ml + custo) e pode ser ajustado. Perfume novo é só digitar o nome. Fechar o popup não perde o que foi preenchido. Pagamento e situação também podem ser trocados direto na lista de vendas. Ao salvar, cada cliente recebe a sua venda no estoque.',
         href: { admin: '/admin/vendas' },
         linkLabel: 'Abrir vendas',
       },
       {
         who: 'administracao',
-        text: 'Pagamento Cobrado pede a data da cobrança. Sócio e Estoque (da casa) ficam fora da cobrança. Situação segue a planilha: Para decantar, Para adesivar, Estoque, A comprar, Entregue, Receita Federal e Furto. O topo da página mostra o Faturamento e o A receber (Pendente + Cobrado + Estoque) do filtro escolhido.',
+        text: 'Pagamento Cobrado pede a data da cobrança. Sócio e Estoque (da casa) ficam fora da cobrança. Situação segue a planilha: CHEGAR, DECANTAR, ADESIVAR, Estoque, A comprar, Entregue, Receita Federal e Furto. O topo da página mostra o Faturamento e o A receber (Pendente + Cobrado + Estoque) do filtro escolhido.',
       },
       {
         who: 'administracao',
@@ -80,7 +80,7 @@ const CHAPTERS: Chapter[] = [
       },
       {
         who: 'administracao',
-        text: 'O cliente só consegue pedir envio de item com pagamento Pago e produção Estoque. Para decantar e Para adesivar continuam no saldo, mas ainda não são selecionáveis. Enviado e Entregue são o resultado da postagem.',
+        text: 'O cliente só consegue pedir envio de item com pagamento Pago e situação Estoque. CHEGAR, DECANTAR e ADESIVAR continuam no saldo, mas ainda não são selecionáveis. Enviado e Entregue são o resultado da postagem.',
       },
     ],
   },
@@ -117,7 +117,7 @@ const CHAPTERS: Chapter[] = [
     steps: [
       {
         who: 'cliente',
-        text: 'Ao clicar em Solicitar envio, se os produtos passam de R$ 1.000 aparece o aviso de cobertura da caixa para marcar que está ciente. Acima de R$ 2.000, o aviso diz que o pedido será analisado pela produção, e ele só segue depois que a equipe clicar em Liberar pedido. Sempre que abre a página do pedido, o cliente vê as regras em um popup e clica em Li e aceito. Cada aceite fica registrado e aparece no cadastro do cliente, em Aceites registrados.',
+        text: 'Ao clicar em Solicitar envio, se os produtos passam de R$ 1.000 aparece o aviso do seguro da caixa para marcar que está ciente. Acima de R$ 2.000, o aviso diz que o pedido será analisado pela produção, e ele só segue depois que a equipe clicar em Liberar pedido. Sempre que abre a página do pedido, o cliente vê as regras em um popup e clica em Li e aceito. Cada aceite fica registrado e aparece no cadastro do cliente, em Aceites registrados.',
       },
       {
         who: 'cliente',
@@ -138,7 +138,7 @@ const CHAPTERS: Chapter[] = [
       },
       {
         who: 'cliente',
-        text: 'No pedido, vê as opções de envio com prazo e a parte que paga (já com os 30% da Alta Decants descontados), escolhe uma e clica em Escolher este frete. A partir daí o pagamento fica disponível por 48 horas. Se não concordar, clica em Recusar frete e escolhe o motivo (valor alto, prazo longo, desistência ou outro). A equipe vê a recusa no pedido, cota de novo e pode aumentar o desconto da empresa antes de reenviar.',
+        text: 'No pedido, vê as opções de envio com prazo e a parte que paga (já com os 30% da Alta Decants descontados), escolhe uma e clica em Escolher este frete. A partir daí o pagamento é liberado. Se não concordar, clica em Recusar frete e escolhe o motivo (valor alto, prazo longo, desistência ou outro). A equipe vê a recusa no pedido, cota de novo e pode aumentar o desconto da empresa antes de reenviar.',
         href: { customer: '/portal/envios' },
         linkLabel: 'Meus envios',
       },
@@ -153,7 +153,7 @@ const CHAPTERS: Chapter[] = [
     steps: [
       {
         who: 'cliente',
-        text: 'Clica em Pagar com Pix ou cartão. Sem pagamento confirmado no prazo, a solicitação é cancelada e os itens voltam ao estoque. Valor divergente ou pagamento atrasado vai para análise da administração, sem dar baixa.',
+        text: 'Clica em Pagar com Pix ou cartão. Não há prazo para pagar: sem o pagamento, o pedido não é enviado. Depois de pago, a separação e o despacho levam 2 dias úteis. Valor divergente vai para análise da administração, sem dar baixa.',
         href: { customer: '/portal/envios' },
         linkLabel: 'Meus envios',
       },

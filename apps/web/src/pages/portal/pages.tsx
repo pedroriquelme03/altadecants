@@ -17,6 +17,7 @@ import { type ChargeRow, useOrderDetail, useOrderInvalidate, useOrders } from '@
 import { AddressPanel, FreightBreakdown, OrderHistory, OrderItemsTable, OrderTimeline } from '@/features/orders/parts';
 import { ChooseFreightOption, REJECT_REASON_LABEL, RejectFreightButton, useFreightOptions, useFreightRejections } from '@/features/orders/freight-options';
 import { ShipmentRulesDialog, useValueNotice, ValueNoticeDialog } from '@/features/orders/rules';
+import { FirstAccessRulesDialog } from '@/features/customers/account-rules';
 import { useAuth } from '@/lib/auth';
 import { api, must, rpc, supabase } from '@/lib/client';
 import { useSettings, useShippingWhatsapp } from '@/lib/settings';
@@ -104,7 +105,12 @@ export function PortalLayout() {
     { to: '/portal/notificacoes', label: 'Notificações', icon: Bell, badge: unread },
     { to: '/portal/como-usar', label: 'Como usar', icon: BookOpen },
   ];
-  return <PanelLayout title="Portal do cliente" items={items} themeChoice="scheme" footer={<WhatsappButton href={whatsapp} label="Falar com Envios" className="w-full" />} />;
+  return (
+    <>
+      <PanelLayout title="Portal do cliente" items={items} themeChoice="scheme" footer={<WhatsappButton href={whatsapp} label="Falar com Envios" className="w-full" />} />
+      <FirstAccessRulesDialog />
+    </>
+  );
 }
 
 function useMyStock() {
@@ -723,7 +729,7 @@ export function OrderDetailPage() {
 
           <Panel title="Produtos">
             <OrderItemsTable items={items} total={order.items_total_cents} />
-            {order.coverage_exceeded && <p className="mt-3 text-xs text-muted-foreground">Aviso de cobertura aceito em {formatDateTime(order.coverage_accepted_at)} (versão {order.coverage_text_version}).</p>}
+            {order.coverage_exceeded && <p className="mt-3 text-xs text-muted-foreground">Aviso de seguro aceito em {formatDateTime(order.coverage_accepted_at)} (versão {order.coverage_text_version}).</p>}
           </Panel>
 
           <AddressPanel order={order} />

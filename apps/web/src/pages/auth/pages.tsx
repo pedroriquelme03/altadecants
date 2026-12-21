@@ -11,6 +11,7 @@ import { LoadingState, SubmitButton, TextField } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ApiError, api, supabase } from '@/lib/client';
+import { AccountRulesList, TermsLabel, useAccountRules } from '@/features/customers/account-rules';
 import { homeFor, useAuth } from '@/lib/auth';
 
 function AuthShell({ title, description, children, wide }: { title: string; description?: ReactNode; children: ReactNode; wide?: boolean }) {
@@ -122,6 +123,7 @@ export function SignupPage() {
   const { register, watch, setValue, formState } = form;
   const [serverError, setServerError] = useState<string | null>(null);
   const [done, setDone] = useState<{ email: string; status: string } | null>(null);
+  const rules = useAccountRules();
 
   const onSubmit = form.handleSubmit(async (values) => {
     setServerError(null);
@@ -182,25 +184,17 @@ export function SignupPage() {
             <legend className="eyebrow mb-4">Endereço de entrega</legend>
             <AddressFields />
           </fieldset>
-          <div>
+          <div className="space-y-4">
+            <h2 className="eyebrow">Regras da Alta Decants</h2>
+            <AccountRulesList />
             <label className="flex items-start gap-3 text-sm">
               <Checkbox checked={Boolean(watch('accept_terms'))} onCheckedChange={(checked) => setValue('accept_terms', (checked === true) as true, { shouldValidate: formState.isSubmitted })} className="mt-0.5" />
-              <span>
-                Li e aceito os{' '}
-                <Link to="/termos" target="_blank" className="text-primary underline">
-                  termos de uso
-                </Link>{' '}
-                e a{' '}
-                <Link to="/privacidade" target="_blank" className="text-primary underline">
-                  política de privacidade
-                </Link>
-                .
-              </span>
+              <TermsLabel />
             </label>
             {e.accept_terms && <p className="mt-1 text-xs text-destructive">{e.accept_terms.message}</p>}
           </div>
           <FormError message={serverError} />
-          <SubmitButton type="submit" pending={formState.isSubmitting} size="lg" className="w-full">
+          <SubmitButton type="submit" pending={formState.isSubmitting} disabled={!rules.data} size="lg" className="w-full">
             Criar minha conta
           </SubmitButton>
           <p className="text-sm text-muted-foreground">

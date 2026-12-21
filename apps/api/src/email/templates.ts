@@ -1,4 +1,4 @@
-import { formatDateTime, formatMoney } from '@alta/shared';
+import { formatMoney } from '@alta/shared';
 
 export interface RenderedEmail {
   subject: string;
@@ -90,7 +90,7 @@ export function renderEmail(template: string, payload: Payload, appUrl: string):
       return layout(
         appUrl,
         `Lembrete: frete do pedido ${payload.order_number}`,
-        [greeting, `O prazo para pagamento do seu frete termina em ${formatDateTime(String(payload.due_at))} (horário de Brasília).`],
+        [greeting, 'O frete do seu pedido está aguardando pagamento. O envio só segue depois que ele for pago.'],
         { label: 'Pagar frete', href: orderLink },
         [['Valor a pagar', formatMoney(Number(payload.customer_share_cents))]],
       );

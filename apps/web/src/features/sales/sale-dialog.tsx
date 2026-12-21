@@ -1,5 +1,5 @@
 import { formatMoney, parseMoneyToCents, PERFUME_TYPE_LABEL, STOCK_PAYMENT_LABEL, STOCK_PRODUCTION_LABEL } from '@alta/shared';
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useAllProducts } from '@/features/catalog/api';
+import { SALE_DRAFT_KEY } from '@/lib/auth';
 import { rpc } from '@/lib/client';
 import type { Customer, StockItem } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -503,6 +504,32 @@ interface SaleRow {
   error?: string;
 }
 
+interface SaleDraft {
+  saleDate: string;
+  product: string;
+  type: string;
+  pricePerMl: string;
+  rows: SaleRow[];
+}
+
+function readSaleDraft(): SaleDraft | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(SALE_DRAFT_KEY) ?? 'null') as SaleDraft | null;
+    return value && Array.isArray(value.rows) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSaleDraft(draft: SaleDraft | null) {
+  try {
+    if (draft) sessionStorage.setItem(SALE_DRAFT_KEY, JSON.stringify(draft));
+    else sessionStorage.removeItem(SALE_DRAFT_KEY);
+  } catch {
+    // Sem armazenamento: o rascunho só vale com o popup aberto.
+  }
+}
+
 const cellInput = 'h-8 w-full border bg-background px-2 text-sm tabular';
 
 /**
@@ -512,19 +539,27 @@ const cellInput = 'h-8 w-full border bg-background px-2 text-sm tabular';
 function NewSalesForm({ customers, history, onDone, onSaved }: { customers: Customer[]; history: StockItem[]; onDone: () => void; onSaved: () => Promise<unknown> }) {
   const perfumes = usePerfumes(history);
   const perfumeNames = useMemo(() => sortedNames(perfumes), [perfumes]);
-  const [saleDate, setSaleDate] = useState(today());
-  const [product, setProduct] = useState('');
-  const [type, setType] = useState('');
-  const [pricePerMl, setPricePerMl] = useState('');
-  const [rows, setRows] = useState<SaleRow[]>([]);
-  // Valores padrão usados ao marcar um novo cliente.
-  const [defMl, setDefMl] = useState('');
-  const [defShipping, setDefShipping] = useState('');
-  const [defPayment, setDefPayment] = useState('paid');
-  const [defProduction, setDefProduction] = useState('to_decant');
-  const [quantity, setQuantity] = useState('1');
-  const [brand, setBrand] = useState('');
-  const [costPerMl, setCostPerMl] = useState('');
+  const [draft] = useState(readSaleDraft);
+  const [saleDate, setSaleDate] = useState(draft?.saleDate ?? today());
+  const [product, setProduct] = useState(draft?.product ?? '');
+  const [type, setType] = useState(draft?.type ?? '');
+  const [pricePerMl, setPricePerMl] = useState(draft?.pricePerMl ?? '');
+  const [rows, setRows] = useState<SaleRow[]>(draft?.rows ?? []);
+  const filled = Boolean(product.trim() || pricePerMl.trim() || rows.length);
+  // Fechar o popup não perde o que foi preenchido: o rascunho vale até cadastrar, limpar ou sair.
+  useEffect(() => {
+    writeSaleDraft(filled ? { saleDate, product, type, pricePerMl, rows } : null);
+  }, [filled, saleDate, product, type, pricePerMl, rows]);
+
+  function clear() {
+    setSaleDate(today());
+    setProduct('');
+    setType('');
+    setPricePerMl('');
+    setRows([]);
+    setError(null);
+  }
+
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -538,12 +573,11 @@ function NewSalesForm({ customers, history, onDone, onSaved }: { customers: Cust
   const selected = useMemo(() => new Set(rows.map((r) => r.customer.id)), [rows]);
 
   const update = (id: string, patch: Partial<SaleRow>) => setRows((all) => all.map((r) => (r.customer.id === id ? { ...r, ...patch, error: undefined } : r)));
-  const applyDefaults = (patch: Partial<SaleRow>) => setRows((all) => all.map((r) => ({ ...r, ...patch })));
 
   function addCustomer(customer: Customer) {
     setRows((all) => [
       ...all,
-      { customer, apc: false, ml: defMl, shipping: defShipping, total: '', totalTouched: false, payment: defPayment, chargedOn: today(), production: defProduction, notes: '' },
+      { customer, apc: false, ml: '', shipping: '', total: '', totalTouched: false, payment: 'paid', chargedOn: today(), production: 'to_decant', notes: '' },
     ]);
   }
 
@@ -566,18 +600,18 @@ function NewSalesForm({ customers, history, onDone, onSaved }: { customers: Cust
             customer_id: row.customer.id,
             sale_date: saleDate || null,
             product_name: product.trim(),
-            brand_name: brand.trim() || null,
+            brand_name: null,
             perfume_type: type || null,
             apc: row.apc,
             price_per_ml_cents: priceCents,
             volume_ml: parseNumber(row.ml),
-            quantity: Number(quantity) || 1,
+            quantity: 1,
             shipping_cost_cents: parseMoneyToCents(row.shipping),
             amount_paid_cents: parseMoneyToCents(rowTotal(row)),
             payment_status: row.payment,
             charged_on: row.payment === 'charged' ? row.chargedOn || null : null,
             production_status: row.production,
-            cost_per_ml_cents: parseMoneyToCents(costPerMl),
+            cost_per_ml_cents: null,
             notes: row.notes.trim() || null,
           },
         });
@@ -590,6 +624,7 @@ function NewSalesForm({ customers, history, onDone, onSaved }: { customers: Cust
     if (saved) await onSaved();
     if (!failed.length) {
       toast.success(saved === 1 ? 'Venda cadastrada no estoque do cliente.' : `${saved} vendas cadastradas, uma para cada cliente.`);
+      writeSaleDraft(null);
       onDone();
       return;
     }
@@ -724,46 +759,13 @@ function NewSalesForm({ customers, history, onDone, onSaved }: { customers: Cust
         </div>
       )}
 
-      <fieldset className="grid gap-4 border p-4 sm:grid-cols-12">
-        <legend className="px-1 text-xs uppercase tracking-wide text-muted-foreground">Padrões para as linhas e demais campos</legend>
-        <TextField label="ml padrão" id="def_ml" inputMode="decimal" value={defMl} onChange={(e) => setDefMl(e.target.value)} className="sm:col-span-2" />
-        <TextField label="Custo padrão" id="def_shipping" inputMode="decimal" value={defShipping} onChange={(e) => setDefShipping(e.target.value)} className="sm:col-span-2" />
-        <Field label="Pagamento padrão" id="def_payment" className="sm:col-span-3">
-          <NativeSelect id="def_payment" value={defPayment} onChange={(e) => setDefPayment(e.target.value)}>
-            {Object.entries(STOCK_PAYMENT_LABEL).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field label="Situação padrão" id="def_production" className="sm:col-span-3">
-          <NativeSelect id="def_production" value={defProduction} onChange={(e) => setDefProduction(e.target.value)}>
-            {Object.entries(STOCK_PRODUCTION_LABEL).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <div className="flex items-end sm:col-span-2">
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full"
-            disabled={!rows.length}
-            onClick={() => applyDefaults({ ml: defMl, shipping: defShipping, payment: defPayment, production: defProduction })}
-          >
-            Aplicar a todos
-          </Button>
-        </div>
-        <TextField label="Quantidade" id="quantity" type="number" min={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} className="sm:col-span-2" />
-        <TextField label="Marca" id="brand_name" value={brand} onChange={(e) => setBrand(e.target.value)} hint="Opcional" className="sm:col-span-4" />
-        <TextField label="R$/ml de custo" id="cost_per_ml" inputMode="decimal" value={costPerMl} onChange={(e) => setCostPerMl(e.target.value)} hint="Opcional: calcula o lucro bruto" className="sm:col-span-6" />
-      </fieldset>
-
       {error && <p className="text-sm text-destructive">{error}</p>}
       <DialogFooter>
+        {filled && (
+          <Button type="button" variant="ghost" disabled={pending} onClick={clear}>
+            Limpar
+          </Button>
+        )}
         <SubmitButton type="submit" pending={pending} disabled={!rows.length}>
           {rows.length > 1 ? `Cadastrar ${rows.length} vendas` : 'Cadastrar venda'}
         </SubmitButton>

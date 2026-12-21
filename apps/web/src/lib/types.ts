@@ -21,6 +21,7 @@ export interface Customer {
   review_note: string | null;
   blocked_reason: string | null;
   email_verified_at: string | null;
+  terms_accepted_at: string | null;
   created_at: string;
 }
 
@@ -79,6 +80,8 @@ export interface OrderRow {
   requested_at: string;
   payment_published_at: string | null;
   payment_due_at: string | null;
+  item_names: string[] | null;
+  item_situations: string[] | null;
   paid_at: string | null;
   label_issued_at: string | null;
   posted_at: string | null;

@@ -33,15 +33,15 @@ export function TermsPage() {
   return (
     <Doc title="Termos de uso">
       <h2>O portal</h2>
-      <p>O Portal Alta Decants é exclusivo para clientes acompanharem o estoque e solicitarem envios. O cadastro depende de confirmação de e-mail e aprovação da empresa.</p>
+      <p>O Portal Alta Decants é exclusivo para clientes acompanharem o estoque e solicitarem envios. O cadastro depende de aprovação da empresa.</p>
       <h2>Frete</h2>
-      <p>A Alta Decants custeia 30% do valor do frete e o cliente paga 70%. O prazo de pagamento é de 48 horas corridas a partir da publicação da cotação. Sem pagamento confirmado nesse prazo, a solicitação é cancelada e os itens voltam ao estoque do cliente.</p>
-      <h2>Cobertura</h2>
-      <p>A cobertura oferecida pela Alta Decants é limitada a R$ 1.000,00 por caixa, sujeita às condições do serviço. Remessas acima desse valor exigem ciência expressa do cliente. Este aviso não elimina direitos legais do consumidor.</p>
+      <p>A Alta Decants custeia 30% do valor do frete e o cliente paga 70%. O envio só é postado depois do pagamento do frete: sem o pagamento, o pedido não é enviado.</p>
+      <h2>Seguro</h2>
+      <p>O seguro oferecido pela Alta Decants é limitado a R$ 1.000,00 por caixa, sujeito às condições do serviço. Remessas acima desse valor exigem ciência expressa do cliente. Este aviso não elimina direitos legais do consumidor.</p>
       <h2>Endereço e cancelamentos</h2>
       <p>Alterações de endereço e cancelamentos solicitados pelo cliente dependem de aprovação da administração. Enquanto a alteração estiver em análise, as remessas afetadas ficam retidas.</p>
       <h2>Prazos</h2>
-      <p>Nossa meta é preparar o envio em até 2 dias úteis após a solicitação e postar em até 1 dia útil após a confirmação do pagamento.</p>
+      <p>O prazo de separação e despacho do seu pedido é de 2 dias úteis após o pagamento do frete. Pedidos acima de R$ 2.000,00 são analisados pelo setor de produção antes de seguir.</p>
     </Doc>
   );
 }

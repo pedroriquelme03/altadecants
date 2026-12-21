@@ -1,4 +1,4 @@
-import { CHARGE_STATUS_LABEL, formatDateTime, formatMoney, formatPhone, ORDER_STATUS_LABEL, ORDER_STATUSES, type OrderStatus, parseMoneyToCents, splitFreight } from '@alta/shared';
+import { CHARGE_STATUS_LABEL, formatDateTime, formatMoney, formatPhone, ORDER_STATUS_LABEL, ORDER_STATUSES, type OrderStatus, parseMoneyToCents, splitFreight, STOCK_PRODUCTION_LABEL } from '@alta/shared';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ArrowLeft, ExternalLink } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -18,6 +18,7 @@ import { must, rpc, supabase } from '@/lib/client';
 import { downloadCsv } from '@/lib/csv';
 import { useSettings } from '@/lib/settings';
 import type { OrderItem, OrderRow } from '@/lib/types';
+import { matchesText } from '@/lib/utils';
 
 /** Ordem da fila operacional: ação mais urgente primeiro, e pedidos mais antigos no topo. */
 const QUEUE_PRIORITY: Record<OrderStatus, number> = {
@@ -37,11 +38,32 @@ function daysSince(value: string) {
   return Math.floor((Date.now() - new Date(value).getTime()) / 86_400_000);
 }
 
+/** Pagamento do frete do pedido, resumido para a lista. */
+const FREIGHT_PAYMENT = {
+  none: 'Sem cobrança ainda',
+  pending: 'Aguardando pagamento',
+  review: 'Em análise',
+  paid: 'Pago',
+  cancelled: 'Cancelado',
+} as const;
+type FreightPayment = keyof typeof FREIGHT_PAYMENT;
+
+function freightPayment(order: OrderRow): FreightPayment {
+  if (order.status === 'payment_review') return 'review';
+  if (order.paid_at || order.charge_status === 'paid') return 'paid';
+  if (order.status === 'cancelled') return 'cancelled';
+  return order.status === 'awaiting_payment' ? 'pending' : 'none';
+}
+
 export function OrdersListPage({ base, title, description }: { base: string; title: string; description: string }) {
   const query = useOrders();
   const [params, setParams] = useSearchParams();
   const status = params.get('status') ?? 'active';
   const search = params.get('busca') ?? '';
+  const customerFilter = params.get('cliente') ?? '';
+  const perfumeFilter = params.get('perfume') ?? '';
+  const payment = params.get('pagamento') ?? '';
+  const situation = params.get('situacao') ?? '';
   const onlyLate = params.get('atrasados') === '1';
 
   const set = (key: string, value: string) => {
@@ -61,16 +83,38 @@ export function OrdersListPage({ base, title, description }: { base: string; tit
     const term = search.trim().toLowerCase();
     return (query.data ?? [])
       .filter((o) => (status === 'active' ? !['delivered', 'cancelled'].includes(o.status) : status === 'all' ? true : o.status === status))
-      .filter((o) => !term || o.number.toLowerCase().includes(term) || o.customer_name.toLowerCase().includes(term) || o.tracking_code?.toLowerCase().includes(term))
+      .filter((o) => !term || o.number.toLowerCase().includes(term) || o.tracking_code?.toLowerCase().includes(term))
+      .filter((o) => matchesText(o.customer_name, customerFilter))
+      .filter((o) => !perfumeFilter.trim() || o.item_names?.some((name) => matchesText(name, perfumeFilter)))
+      .filter((o) => !payment || freightPayment(o) === payment)
+      .filter((o) => !situation || o.item_situations?.includes(situation))
       .filter((o) => !onlyLate || o.prep_overdue || o.post_overdue)
       .sort((a, b) => QUEUE_PRIORITY[a.status] - QUEUE_PRIORITY[b.status] || new Date(a.requested_at).getTime() - new Date(b.requested_at).getTime());
-  }, [query.data, status, search, onlyLate]);
+  }, [query.data, status, search, customerFilter, perfumeFilter, payment, situation, onlyLate]);
 
   return (
     <div>
       <PageHeader title={title} description={description} />
-      <div className="mb-6 grid gap-3 sm:grid-cols-[1.5fr_1fr_auto]">
-        <Input value={search} onChange={(e) => set('busca', e.target.value)} placeholder="Buscar por pedido, cliente ou rastreio" aria-label="Buscar pedidos" />
+      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Input value={customerFilter} onChange={(e) => set('cliente', e.target.value)} placeholder="Nome do cliente" aria-label="Filtrar por cliente" />
+        <Input value={perfumeFilter} onChange={(e) => set('perfume', e.target.value)} placeholder="Nome do perfume" aria-label="Filtrar por perfume" />
+        <NativeSelect value={payment} onChange={(e) => set('pagamento', e.target.value)} aria-label="Filtrar por pagamento do frete">
+          <option value="">Todo pagamento</option>
+          {Object.entries(FREIGHT_PAYMENT).map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </NativeSelect>
+        <NativeSelect value={situation} onChange={(e) => set('situacao', e.target.value)} aria-label="Filtrar por situação do perfume">
+          <option value="">Toda situação</option>
+          {Object.entries(STOCK_PRODUCTION_LABEL).map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </NativeSelect>
+        <Input value={search} onChange={(e) => set('busca', e.target.value)} placeholder="Número do pedido ou rastreio" aria-label="Buscar pedidos" />
         <NativeSelect value={status} onChange={(e) => set('status', e.target.value)} aria-label="Filtrar por status">
           <option value="active">Em andamento</option>
           <option value="all">Todos</option>
@@ -83,6 +127,9 @@ export function OrdersListPage({ base, title, description }: { base: string; tit
         <Button variant={onlyLate ? 'default' : 'outline'} onClick={() => set('atrasados', onlyLate ? '' : '1')}>
           Somente atrasados
         </Button>
+        <Button variant="outline" disabled={!params.size} onClick={() => setParams({}, { replace: true })}>
+          Limpar filtros
+        </Button>
       </div>
 
       <QueryState query={query} isEmpty={() => rows.length === 0} empty={<EmptyState title="Nenhum pedido encontrado" description="Novas solicitações dos clientes aparecem aqui automaticamente." />}>
@@ -94,6 +141,7 @@ export function OrdersListPage({ base, title, description }: { base: string; tit
                   <TableHead>Pedido</TableHead>
                   <TableHead>Cliente</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead>Pagamento do frete</TableHead>
                   <TableHead className="text-right">Itens</TableHead>
                   <TableHead className="text-right">Valor</TableHead>
                   <TableHead>Solicitado</TableHead>
@@ -113,7 +161,14 @@ export function OrdersListPage({ base, title, description }: { base: string; tit
                       <OrderStatusBadge status={order.status} />
                       {order.review_pending && <span className="ml-1"><SoftBadge tone="warn">Em análise</SoftBadge></span>}
                     </TableCell>
-                    <TableCell className="tabular text-right">{order.items_count}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <SoftBadge tone={{ none: undefined, cancelled: undefined, pending: 'warn', review: 'warn', paid: 'ok' }[freightPayment(order)] as 'ok' | 'warn' | undefined}>
+                        {FREIGHT_PAYMENT[freightPayment(order)]}
+                      </SoftBadge>
+                    </TableCell>
+                    <TableCell className="tabular text-right" title={order.item_names?.join(', ')}>
+                      {order.items_count}
+                    </TableCell>
                     <TableCell className="tabular whitespace-nowrap text-right">{formatMoney(order.items_total_cents)}</TableCell>
                     <TableCell className="tabular text-xs text-muted-foreground">
                       {formatDateTime(order.requested_at)}
@@ -135,7 +190,7 @@ export function OrdersListPage({ base, title, description }: { base: string; tit
 
 function DeadlineCell({ order }: { order: OrderRow }) {
   if (order.prep_overdue || order.post_overdue) return <SoftBadge tone="bad">Atrasado</SoftBadge>;
-  if (order.status === 'awaiting_payment') return <span className="tabular text-xs text-muted-foreground">Cliente até {formatDateTime(order.payment_due_at)}</span>;
+  if (order.status === 'awaiting_payment') return <span className="tabular text-xs text-muted-foreground">Aguardando o cliente</span>;
   if (['requested', 'picking', 'awaiting_quote'].includes(order.status)) return <span className="tabular text-xs text-muted-foreground">{formatDateTime(order.prep_due_at)}</span>;
   if (['paid', 'label_issued'].includes(order.status)) return <span className="tabular text-xs text-muted-foreground">{formatDateTime(order.post_due_at)}</span>;
   return <span className="text-xs text-muted-foreground">—</span>;
@@ -242,7 +297,7 @@ function QuoteForm({ order, onDone }: { order: OrderRow; onDone: () => Promise<u
       <SubmitButton type="submit" pending={pending} disabled={cents <= 0}>
         Enviar frete para aprovação
       </SubmitButton>
-      <p className="text-xs text-muted-foreground">O cliente aprova peso e valor. O prazo de {settings.number('payment.window_hours', 48)} horas para pagar só começa depois dessa aprovação.</p>
+      <p className="text-xs text-muted-foreground">O cliente aprova peso e valor. O pagamento é liberado depois dessa aprovação.</p>
     </form>
   );
 }
@@ -320,7 +375,7 @@ function NextStep({ order, onDone, box }: { order: OrderRow; box: ReturnType<typ
     case 'awaiting_payment':
       return (
         <Panel title="Aguardando o cliente">
-          <p className="text-sm text-muted-foreground">Prazo de pagamento até {formatDateTime(order.payment_due_at)}. Este período não conta como atraso da equipe.</p>
+          <p className="text-sm text-muted-foreground">Falta o pagamento do frete. Não há prazo: sem o pagamento, o pedido não é enviado, e este período não conta como atraso da equipe. Para liberar os itens, a administração pode cancelar; se o frete mudou, pode reabrir a cotação.</p>
         </Panel>
       );
     case 'payment_review':
@@ -557,7 +612,7 @@ export function OrderWorkbenchPage({ base }: { base: string }) {
           {isAdmin && <AdminOrderActions order={order} onDone={refresh} />}
           <Panel title="Produtos">
             <OrderItemsTable items={items} total={order.items_total_cents} />
-            {order.coverage_exceeded && <p className="mt-3 text-sm text-warning">Acima do limite de cobertura: aceite registrado em {formatDateTime(order.coverage_accepted_at)} (versão {order.coverage_text_version}).</p>}
+            {order.coverage_exceeded && <p className="mt-3 text-sm text-warning">Acima do limite do seguro: aceite registrado em {formatDateTime(order.coverage_accepted_at)} (versão {order.coverage_text_version}).</p>}
           </Panel>
           <Panel title="Aceites do cliente neste pedido">
             <RuleAcceptances orderId={order.id} />

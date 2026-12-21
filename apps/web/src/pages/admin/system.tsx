@@ -291,11 +291,11 @@ const SETTING_GROUPS: { title: string; keys: { key: string; label: string; type?
     ],
   },
   {
-    title: 'Política de frete e cobertura',
+    title: 'Política de frete e seguro',
     keys: [
       { key: 'freight.subsidy_pct', label: 'Subsídio da empresa (%)', type: 'number' },
-      { key: 'coverage.limit_cents', label: 'Limite de cobertura por caixa (centavos)', type: 'number' },
-      { key: 'coverage.text', label: 'Texto do aceite de cobertura', type: 'textarea', hint: 'Ao alterar, atualize a versão: ela é registrada em cada aceite.' },
+      { key: 'coverage.limit_cents', label: 'Limite do seguro por caixa (centavos)', type: 'number' },
+      { key: 'coverage.text', label: 'Texto do aviso de seguro', type: 'textarea', hint: 'Ao alterar, atualize a versão: ela é registrada em cada aceite.' },
       { key: 'coverage.text_version', label: 'Versão do texto' },
       { key: 'review.limit_cents', label: 'Análise da produção acima de (centavos)', type: 'number', hint: 'Pedidos acima deste valor só seguem depois de liberados pela equipe.' },
       { key: 'review.text', label: 'Aviso de análise mostrado ao cliente', type: 'textarea' },
@@ -303,11 +303,9 @@ const SETTING_GROUPS: { title: string; keys: { key: string; label: string; type?
     ],
   },
   {
-    title: 'Prazos de pagamento',
+    title: 'Pagamento do frete',
     keys: [
-      { key: 'payment.window_hours', label: 'Prazo para pagar (horas corridas)', type: 'number' },
       { key: 'payment.reminder_after_hours', label: 'Enviar lembrete após (horas)', type: 'number' },
-      { key: 'payment.grace_minutes', label: 'Tolerância no vencimento (minutos)', type: 'number', hint: 'Tempo para aguardar confirmações em trânsito antes de cancelar.' },
       { key: 'payment.card_fee_notice', label: 'Aviso sobre taxas de cartão', type: 'textarea' },
     ],
   },
@@ -315,7 +313,7 @@ const SETTING_GROUPS: { title: string; keys: { key: string; label: string; type?
     title: 'Parâmetros operacionais',
     keys: [
       { key: 'sla.prep_business_days', label: 'Meta de preparação (dias úteis)', type: 'number' },
-      { key: 'sla.post_business_days', label: 'Meta de postagem após pagamento (dias úteis)', type: 'number' },
+      { key: 'sla.post_business_days', label: 'Separação e despacho após pagamento (dias úteis)', type: 'number', hint: 'Aparece nas regras do envio mostradas ao cliente.' },
       { key: 'sla.holidays', label: 'Feriados', type: 'list', hint: 'Datas AAAA-MM-DD separadas por vírgula.' },
       { key: 'legal.terms_version', label: 'Versão dos termos e da privacidade' },
     ],

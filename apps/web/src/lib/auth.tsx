@@ -13,6 +13,9 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
 }
 
+/** Rascunho da Nova venda: guardado na aba e apagado ao sair. */
+export const SALE_DRAFT_KEY = 'alta:nova-venda';
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -54,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       signOut: async () => {
         await supabase.auth.signOut();
+        sessionStorage.removeItem(SALE_DRAFT_KEY);
         queryClient.clear();
       },
     }),

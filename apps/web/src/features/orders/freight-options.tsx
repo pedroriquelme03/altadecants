@@ -305,7 +305,6 @@ export function ChooseFreightOption({ orderId, options, onDone }: { orderId: str
   const [error, setError] = useState<string | null>(null);
   const settings = useSettings();
   const pct = Number(options[0]?.subsidy_pct ?? settings.number('freight.subsidy_pct', 30));
-  const hours = settings.number('payment.window_hours', 48);
 
   async function choose() {
     setPending(true);
@@ -346,7 +345,7 @@ export function ChooseFreightOption({ orderId, options, onDone }: { orderId: str
         </SubmitButton>
         <RejectFreightButton orderId={orderId} onDone={onDone} />
       </div>
-      <p className="text-xs text-muted-foreground">Ao escolher, o pagamento fica disponível por {hours} horas.</p>
+      <p className="text-xs text-muted-foreground">Ao escolher, o pagamento é liberado. O pedido é separado e despachado depois que o frete for pago.</p>
     </div>
   );
 }

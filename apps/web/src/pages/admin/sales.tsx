@@ -3,20 +3,61 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Pencil, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { EmptyState, NativeSelect, PageHeader, QueryState, SoftBadge, StatCard } from '@/components/common';
+import { toast } from 'sonner';
+import { EmptyState, NativeSelect, PageHeader, QueryState, StatCard } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { SaleDialog, saleGrossProfitCents } from '@/features/sales/sale-dialog';
-import { must, supabase } from '@/lib/client';
+import { must, rpc, supabase } from '@/lib/client';
 import type { Customer, StockItem } from '@/lib/types';
+import { cn, matchesText } from '@/lib/utils';
 
 const PAGE = 200;
 /** "A RECEBER" da planilha: soma do total de PENDENTE, COBRADO e ESTOQUE. */
 const RECEIVABLE = new Set(['pending', 'charged', 'house_stock']);
 
+/** Troca pagamento ou situação direto na lista, sem abrir a venda. */
+function StatusSelect({ sale, field, onSaved }: { sale: StockItem; field: 'payment' | 'production'; onSaved: () => Promise<unknown> }) {
+  const [pending, setPending] = useState<string | null>(null);
+  const current = field === 'payment' ? sale.payment_status : sale.production_status;
+  const labels = field === 'payment' ? STOCK_PAYMENT_LABEL : STOCK_PRODUCTION_LABEL;
+  const tone = field !== 'payment' ? '' : current === 'paid' ? 'border-success/60 text-success' : RECEIVABLE.has(current) ? 'border-warning/60 text-warning' : '';
+
+  async function change(value: string) {
+    setPending(value);
+    try {
+      await rpc('admin_set_stock_status', { p_item: sale.id, p_payment: field === 'payment' ? value : null, p_production: field === 'production' ? value : null });
+      await onSaved();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setPending(null);
+    }
+  }
+
+  return (
+    <select
+      value={pending ?? current}
+      disabled={pending !== null || sale.is_reserved}
+      title={sale.is_reserved ? `Reservado no pedido ${sale.reserved_order_number ?? ''}` : undefined}
+      onChange={(e) => void change(e.target.value)}
+      aria-label={`${field === 'payment' ? 'Pagamento' : 'Situação'} de ${sale.product_name}, ${sale.customer_name}`}
+      className={cn('h-8 rounded-sm border bg-background px-2 text-sm disabled:opacity-60', tone)}
+    >
+      {Object.entries(labels).map(([v, l]) => (
+        <option key={v} value={v}>
+          {l}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function SalesPage() {
   const [params, setParams] = useSearchParams();
+  const customerFilter = params.get('cliente') ?? '';
+  const perfumeFilter = params.get('perfume') ?? '';
   const search = params.get('busca') ?? '';
   const month = params.get('mes') ?? '';
   const type = params.get('tipo') ?? '';
@@ -49,14 +90,15 @@ export function SalesPage() {
   );
   const months = useMemo(() => [...new Set(sorted.map((s) => s.sale_date?.slice(0, 7)).filter(Boolean) as string[])], [sorted]);
   const rows = useMemo(() => {
-    const term = search.trim().toLowerCase();
     return sorted
-      .filter((s) => !term || s.product_name.toLowerCase().includes(term) || s.customer_name?.toLowerCase().includes(term) || s.notes?.toLowerCase().includes(term))
+      .filter((s) => matchesText(s.customer_name, customerFilter))
+      .filter((s) => matchesText(s.product_name, perfumeFilter))
+      .filter((s) => matchesText(s.notes, search))
       .filter((s) => !month || s.sale_date?.startsWith(month))
       .filter((s) => !type || s.perfume_type === type)
       .filter((s) => !payment || s.payment_status === payment)
       .filter((s) => !situation || s.production_status === situation);
-  }, [sorted, search, month, type, payment, situation]);
+  }, [sorted, customerFilter, perfumeFilter, search, month, type, payment, situation]);
 
   const totals = useMemo(() => {
     let revenue = 0;
@@ -97,8 +139,10 @@ export function SalesPage() {
         <StatCard label="Ticket médio" value={formatMoney(rows.length ? Math.round(totals.revenue / rows.length) : 0)} />
       </div>
 
-      <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-        <Input placeholder="Buscar cliente, perfume ou obs" value={search} onChange={(e) => set('busca', e.target.value)} aria-label="Buscar" className="lg:col-span-1" />
+      <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <Input placeholder="Nome do cliente" value={customerFilter} onChange={(e) => set('cliente', e.target.value)} aria-label="Filtrar por cliente" />
+        <Input placeholder="Nome do perfume" value={perfumeFilter} onChange={(e) => set('perfume', e.target.value)} aria-label="Filtrar por perfume" />
+        <Input placeholder="Observação" value={search} onChange={(e) => set('busca', e.target.value)} aria-label="Filtrar por observação" />
         <NativeSelect value={month} onChange={(e) => set('mes', e.target.value)} aria-label="Mês">
           <option value="">Todos os meses</option>
           {months.map((m) => (
@@ -131,6 +175,9 @@ export function SalesPage() {
             </option>
           ))}
         </NativeSelect>
+        <Button variant="outline" disabled={!params.size} onClick={() => setParams({}, { replace: true })}>
+          Limpar filtros
+        </Button>
       </div>
 
       <QueryState query={query}>
@@ -177,12 +224,12 @@ export function SalesPage() {
                           <TableCell className="tabular text-right">{s.shipping_cost_cents !== null ? formatMoney(s.shipping_cost_cents) : '—'}</TableCell>
                           <TableCell className="tabular text-right">{formatMoney(s.amount_paid_cents)}</TableCell>
                           <TableCell className="whitespace-nowrap">
-                            <SoftBadge tone={s.payment_status === 'paid' ? 'ok' : RECEIVABLE.has(s.payment_status) ? 'warn' : undefined}>
-                              {STOCK_PAYMENT_LABEL[s.payment_status]}
-                              {s.payment_status === 'charged' && s.charged_on ? ` ${formatDate(s.charged_on).slice(0, 5)}` : ''}
-                            </SoftBadge>
+                            <StatusSelect sale={s} field="payment" onSaved={refresh} />
+                            {s.payment_status === 'charged' && s.charged_on && <span className="tabular block text-xs text-muted-foreground">em {formatDate(s.charged_on).slice(0, 5)}</span>}
                           </TableCell>
-                          <TableCell className="whitespace-nowrap">{STOCK_PRODUCTION_LABEL[s.production_status]}</TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            <StatusSelect sale={s} field="production" onSaved={refresh} />
+                          </TableCell>
                           <TableCell className="max-w-40 truncate text-muted-foreground" title={s.notes ?? ''}>
                             {s.notes}
                           </TableCell>

@@ -269,6 +269,14 @@
 }
 
 /* Menu lateral escuro do WP: as cores mudam só dentro da barra; item ativo em azul, passar o mouse em #72aee6. */
+/* Portal do cliente: mesma fonte do painel administrativo (tema WordPress), com as cores do portal. */
+:root[data-portal] {
+  --ff-display: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+  --ff-sans: var(--ff-display);
+  --ff-mono: Consolas, Monaco, ui-monospace, monospace;
+  --display-weight: 600;
+  --display-tracking: -0.01em;
+}
 :root[data-panel-theme="wordpress"] [data-panel-sidebar] {
   background: var(--sidebar);
   --foreground: #ffffff;

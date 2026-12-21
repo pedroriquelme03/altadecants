@@ -17,7 +17,7 @@ function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 md:px-8">
-        <Logo />
+        <Logo withText={false} />
         {session ? (
           <Button asChild size="sm">
             <Link to={homeFor(profile?.role)}>Minha conta</Link>
@@ -247,7 +247,7 @@ interface PanelLayoutProps {
 export function PanelLayout({ title, items, footer, themeChoice }: PanelLayoutProps) {
   const [panelTheme] = usePanelTheme();
   const [portalScheme] = usePortalScheme();
-  useApplyPanelTheme(themeChoice === 'panel' ? panelTheme : themeChoice === 'scheme' ? PORTAL_THEME[portalScheme] : null);
+  useApplyPanelTheme(themeChoice === 'panel' ? panelTheme : themeChoice === 'scheme' ? PORTAL_THEME[portalScheme] : null, themeChoice === 'scheme');
   const { signOut, profile, customer } = useAuth();
   const [open, setOpen] = useState(false);
   const location = useLocation();
@@ -256,7 +256,7 @@ export function PanelLayout({ title, items, footer, themeChoice }: PanelLayoutPr
   const sidebar = (
     <div data-panel-sidebar className="flex h-full flex-col gap-6 p-4">
       <div>
-        <Logo variant="stacked" className="mb-3 [&_img]:h-24" />
+        <Logo withText={false} className="mb-3 [&_img]:h-14" />
         <p className="eyebrow">{title}</p>
       </div>
       <div className="scrollbar-hidden -mx-1 min-h-0 flex-1 overflow-y-auto px-1">

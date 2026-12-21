@@ -186,6 +186,8 @@ describe('cadastro e login', () => {
     const { rows } = await pool.query(`select status, email_verified_at from public.customers where email = $1`, [email]);
     expect(rows[0].status).toBe('pending_approval');
     expect(rows[0].email_verified_at).not.toBeNull();
+    const { rows: accepted } = await pool.query(`select a.kind from public.rule_acceptances a join public.customers c on c.id = a.customer_id where c.email = $1`, [email]);
+    expect(accepted).toHaveLength(3);
     expect(transport.sent.slice(sentBefore).some((s) => s.to === email)).toBe(false);
 
     const login = await instance.inject({ method: 'POST', url: '/api/auth/login', payload: { identifier: '39053344705', password: 'senhaforte1' } });
@@ -228,6 +230,22 @@ describe('cadastro e login', () => {
     const s = await app.inject({ method: 'GET', url: `/api/admin/customers/${rows[0].id}/link-suggestions`, headers: bearer(adminToken) });
     expect(s.json().suggestions[0].cpf_match).toBe(true);
     expect(JSON.stringify(s.json())).not.toContain(cpf);
+  });
+
+  it('admin cadastra cliente com senha provisória; termos ficam para o primeiro acesso', async () => {
+    const { accept_terms: _terms, ...payload } = signupBody('11144477735', 'painel@teste.local');
+    const denied = await app.inject({ method: 'POST', url: '/api/admin/customers', headers: bearer(loginAs(operator)), payload });
+    expect(denied.statusCode).toBe(403);
+    const res = await app.inject({ method: 'POST', url: '/api/admin/customers', headers: bearer(adminToken), payload });
+    expect(res.statusCode).toBe(201);
+    const { rows } = await pool.query(`select status, source, terms_accepted_at from public.customers where id = $1`, [res.json().id]);
+    expect(rows[0]).toEqual({ status: 'pending_approval', source: 'admin', terms_accepted_at: null });
+    expect((await pool.query(`select 1 from public.rule_acceptances where customer_id = $1`, [res.json().id])).rows).toHaveLength(0);
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { identifier: '11144477735', password: payload.password } });
+    expect(login.statusCode).toBe(200);
+    const again = await app.inject({ method: 'POST', url: '/api/admin/customers', headers: bearer(adminToken), payload });
+    expect(again.statusCode).toBe(409);
+    expect(again.json().error.code).toBe('CUSTOMER_CONFLICT');
   });
 
   it('CPF completo só para admin e sempre auditado', async () => {

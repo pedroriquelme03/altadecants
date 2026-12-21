@@ -274,11 +274,13 @@ describe('cobertura, análise de valor e regras', () => {
     const order = await requestShipment(a.userId, [item], true);
     expect(order.coverage_exceeded).toBe(true);
     expect(order.coverage_accepted_at).not.toBeNull();
-    expect(order.coverage_text_version).toBe('2026-10-31');
+    expect(order.coverage_text_version).toBe('2026-12-22');
     expect(order.review_required).toBe(false);
     const { rows } = await pool.query(`select kind, text from public.rule_acceptances where order_id = $1`, [order.id]);
     expect(rows.map((r) => r.kind)).toEqual(['coverage']);
     expect(rows[0].text).toContain('R$ 1.000');
+    expect(rows[0].text).toContain('O seguro oferecido pela Alta Decants é limitado');
+    expect(rows[0].text).not.toMatch(/cobertura/i);
   });
 
   it('acima de R$ 2.000 o pedido fica travado até a produção liberar', async () => {
@@ -309,7 +311,7 @@ describe('cobertura, análise de valor e regras', () => {
 
     const { rows } = await pool.query(`select kind, text, text_version, user_id from public.rule_acceptances where order_id = $1`, [order.id]);
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({ kind: 'shipment_rules', text_version: '2026-12-17', user_id: a.userId });
+    expect(rows[0]).toMatchObject({ kind: 'shipment_rules', text_version: '2026-12-22', user_id: a.userId });
     expect(rows[0].text).toContain('custeia');
 
     const own = await asUser(pool, a.userId, async (c) => (await c.query(`select count(*)::int as n from public.rule_acceptances`)).rows[0].n);
@@ -334,7 +336,8 @@ describe('fluxo principal e transições', () => {
     expect(await statusOf(order.id)).toBe('awaiting_payment');
 
     const { rows: due } = await pool.query(`select payment_due_at, payment_published_at from public.orders where id = $1`, [order.id]);
-    expect(new Date(due[0].payment_due_at).getTime() - new Date(due[0].payment_published_at).getTime()).toBe(48 * 3600 * 1000);
+    expect(due[0].payment_published_at).not.toBeNull();
+    expect(due[0].payment_due_at).toBeNull();
 
     const ch = await charge(order.id);
     expect(ch.amount_cents).toBe(3500);
@@ -490,6 +493,17 @@ describe('pagamentos', () => {
     expect(rows[0].n).toBe(1);
   });
 
+  it('sem prazo: nunca cancela sozinho, e o link vencido é renovado', async () => {
+    const { order, charge: ch } = await awaitingPayment();
+    await pool.query(`update public.orders set payment_published_at = now() - interval '90 days' where id = $1`, [order.id]);
+    expect((await pool.query(`select public.cancel_unpaid_order($1) ok`, [order.id])).rows[0].ok).toBe(false);
+    expect(await statusOf(order.id)).toBe('awaiting_payment');
+    await pool.query(`update public.charges set expires_at = now() - interval '1 minute' where id = $1`, [ch.id]);
+    const renewed = await charge(order.id);
+    expect(renewed.id).not.toBe(ch.id);
+    expect(await pay(renewed.id, 3500)).toBe('paid');
+  });
+
   it('prazo vencido cancela e devolve os itens; antes do vencimento não', async () => {
     const { order, item, customer } = await awaitingPayment();
     expect((await pool.query(`select public.cancel_unpaid_order($1) ok`, [order.id])).rows[0].ok).toBe(false);
@@ -548,6 +562,49 @@ describe('pagamentos', () => {
     await asUser(pool, customer.userId, async (c) => {
       expect((await c.query(`select selectable from public.v_stock_items where id = $1`, [item])).rows[0].selectable).toBe(true);
     });
+  });
+});
+
+describe('ajustes da reunião', () => {
+  it('admin troca situação e pagamento na lista; item reservado e cliente são barrados', async () => {
+    const a = await createCustomer(pool);
+    const item = await createStock(pool, a.customerId);
+    const set = (user: string, payment: string | null, production: string | null) =>
+      asUser(pool, user, async (c) => (await c.query(`select * from public.admin_set_stock_status($1, $2, $3)`, [item, payment, production])).rows[0]);
+    expect(await set(admin, null, 'to_arrive')).toMatchObject({ production_status: 'to_arrive', payment_status: 'paid' });
+    const charged = await set(admin, 'charged', null);
+    expect(charged).toMatchObject({ production_status: 'to_arrive', payment_status: 'charged' });
+    expect(charged.charged_on).not.toBeNull();
+    expect((await set(admin, 'paid', 'stock')).charged_on).toBeNull();
+    await expect(set(a.userId, 'paid', null)).rejects.toSatisfy((e) => errorCode(e) === 'FORBIDDEN');
+    await expect(set(operator, 'paid', null)).rejects.toSatisfy((e) => errorCode(e) === 'FORBIDDEN');
+    const order = await requestShipment(a.userId, [item]);
+    await expect(set(admin, null, 'to_decant')).rejects.toSatisfy((e) => errorCode(e) === 'ITEM_RESERVED');
+    const { rows } = await pool.query(`select item_names, item_situations from public.v_orders where id = $1`, [order.id]);
+    expect(rows[0].item_names).toHaveLength(1);
+    expect(rows[0].item_situations).toEqual(['stock']);
+  });
+
+  it('regras da conta: visitante lê; quem foi cadastrado pela equipe aceita uma vez só', async () => {
+    const { rows: rules } = await pool.query(`select public.account_rules() r`);
+    const texts = (rules[0].r as { text: string }[]).map((r) => r.text).join(' ');
+    expect(texts).toContain('2 dias úteis');
+    expect(texts).toContain('R$ 1.000,00');
+    expect(texts).toContain('R$ 2.000,00');
+    expect(texts).not.toMatch(/48 horas|cobertura/i);
+    const { rows: grants } = await pool.query(
+      `select has_function_privilege('anon', 'public.account_rules()', 'execute') a, has_function_privilege('anon', 'public.accept_account_rules(boolean)', 'execute') b,
+              has_function_privilege('authenticated', 'public._log_account_rules(uuid, uuid)', 'execute') c`,
+    );
+    expect(grants[0]).toEqual({ a: true, b: false, c: false });
+
+    const a = await createCustomer(pool);
+    await pool.query(`update public.customers set terms_accepted_at = null where id = $1`, [a.customerId]);
+    await expect(asUser(pool, a.userId, (c) => c.query(`select public.accept_account_rules(false)`))).rejects.toSatisfy((e) => errorCode(e) === 'VALIDATION');
+    await asUser(pool, a.userId, (c) => c.query(`select public.accept_account_rules(true)`));
+    await asUser(pool, a.userId, (c) => c.query(`select public.accept_account_rules(true)`));
+    const { rows } = await pool.query(`select kind from public.rule_acceptances where customer_id = $1 order by kind`, [a.customerId]);
+    expect(rows.map((r) => r.kind)).toEqual(['coverage', 'high_value', 'shipment_rules']);
   });
 });
 

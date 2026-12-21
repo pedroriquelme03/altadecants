@@ -67,7 +67,7 @@ export function ShipmentRulesDialog({ order, onDone }: { order: OrderRow; onDone
   );
 }
 
-/** Cliente: aviso de valor ao clicar em Solicitar envio (cobertura acima do limite e análise da produção). */
+/** Cliente: aviso de valor ao clicar em Solicitar envio (seguro acima do limite e análise da produção). */
 export function useValueNotice(total: number) {
   const settings = useSettings();
   const coverageLimit = settings.number('coverage.limit_cents', 100000);
@@ -137,7 +137,7 @@ interface RuleAcceptanceRow {
 
 const KIND_LABEL: Record<RuleAcceptanceRow['kind'], string> = {
   shipment_rules: 'Regras do envio',
-  coverage: 'Aviso de cobertura (acima do limite)',
+  coverage: 'Aviso de seguro (acima do limite)',
   high_value: 'Aviso de análise da produção',
 };
 

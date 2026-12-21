@@ -94,18 +94,21 @@ const setApplied = (theme: PanelTheme | null) => {
 };
 
 /** Aplica um tema no documento enquanto o componente estiver montado; null não aplica nada. */
-export function useApplyPanelTheme(theme: PanelTheme | null) {
+export function useApplyPanelTheme(theme: PanelTheme | null, portal = false) {
   useEffect(() => {
     if (!theme) return;
     const root = document.documentElement;
     if (theme === 'classico') root.removeAttribute('data-panel-theme');
     else root.setAttribute('data-panel-theme', theme);
+    // O portal do cliente usa a fonte do painel administrativo (ver index.css).
+    root.toggleAttribute('data-portal', portal);
     setApplied(theme);
     return () => {
       root.removeAttribute('data-panel-theme');
+      root.removeAttribute('data-portal');
       setApplied(null);
     };
-  }, [theme]);
+  }, [theme, portal]);
 }
 
 /** Claro ou escuro, conforme o tema aplicado agora (usado pelos avisos/toasts). */

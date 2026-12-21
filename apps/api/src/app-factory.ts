@@ -2,7 +2,7 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
-import { loginSchema, maskCpf, onlyDigits, recoverySchema, signupSchema, staffSchema } from '@alta/shared';
+import { adminCustomerSchema, loginSchema, maskCpf, onlyDigits, recoverySchema, signupSchema, staffSchema } from '@alta/shared';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { ZodError, z } from 'zod';
 import type { Config } from './config';
@@ -111,12 +111,9 @@ export async function buildApp(deps: AppDeps) {
   // -------------------------------------------------------------------------
   // Cadastro e autenticação
   // -------------------------------------------------------------------------
-  app.post('/api/auth/signup', authLimit(5), async (request, reply) => {
-    const input = signupSchema.parse(request.body);
+  /** Cria o acesso e o cliente. Quem se cadastra sozinho já aceitou os termos e as regras. */
+  async function createCustomerAccount(input: z.output<typeof adminCustomerSchema>, source: 'signup' | 'admin', conflict: AppError) {
     const cpfHash = vault.hash(input.cpf);
-
-    // Mensagem única: não revela se o CPF ou e-mail existem, nem se há estoque vinculado.
-    const conflict = new AppError(409, 'SIGNUP_CONFLICT', 'Não foi possível concluir o cadastro com estes dados. Se você já tem conta, entre ou recupere sua senha.');
     const {
       rows: [taken],
     } = await db.query(
@@ -141,8 +138,8 @@ export async function buildApp(deps: AppDeps) {
           rows: [customer],
         } = await client.query(
           `insert into public.customers (user_id, full_name, normalized_name, email, phone, cpf_masked, status, source, terms_version, terms_accepted_at)
-           values ($1, $2, public.normalize_name($2), $3, $4, $5, 'pending_email', 'signup', $6, now()) returning id`,
-          [userId, input.full_name, input.email, input.phone, maskCpf(input.cpf), terms?.v ?? null],
+           values ($1, $2, public.normalize_name($2), $3, $4, $5, 'pending_email', $7, $6, case when $6::text is null then null else now() end) returning id`,
+          [userId, input.full_name, input.email, input.phone, maskCpf(input.cpf), source === 'signup' ? (terms?.v ?? '') : null, source],
         );
         await client.query(`insert into public.customer_secrets (customer_id, cpf_hash, cpf_encrypted, has_account) values ($1, $2, $3, true)`, [
           customer.id,
@@ -154,6 +151,7 @@ export async function buildApp(deps: AppDeps) {
            values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
           [customer.id, input.full_name, input.address.cep, input.address.street, input.address.number, input.address.complement || null, input.address.neighborhood, input.address.city, input.address.state],
         );
+        if (source === 'signup') await client.query(`select public._log_account_rules($1, $2)`, [customer.id, userId]);
         return customer.id as string;
       });
     } catch (error) {
@@ -161,6 +159,15 @@ export async function buildApp(deps: AppDeps) {
       if ((error as { code?: string }).code === '23505') throw conflict;
       throw error;
     }
+
+    return { userId, tokenHash, customerId };
+  }
+
+  app.post('/api/auth/signup', authLimit(5), async (request, reply) => {
+    const input = signupSchema.parse(request.body);
+    // Mensagem única: não revela se o CPF ou e-mail existem, nem se há estoque vinculado.
+    const conflict = new AppError(409, 'SIGNUP_CONFLICT', 'Não foi possível concluir o cadastro com estes dados. Se você já tem conta, entre ou recupere sua senha.');
+    const { userId, tokenHash, customerId } = await createCustomerAccount(input, 'signup', conflict);
 
     if (!config.SIGNUP_EMAIL_CONFIRMATION) {
       // O gatilho de auth.users move o cliente para pending_approval ao confirmar o e-mail.
@@ -370,6 +377,15 @@ export async function buildApp(deps: AppDeps) {
   // -------------------------------------------------------------------------
   // Administração
   // -------------------------------------------------------------------------
+  // Cliente cadastrado pela equipe: fica aguardando aprovação, que o painel faz em seguida.
+  app.post('/api/admin/customers', async (request, reply) => {
+    await requireActor(request, ['admin']);
+    const input = adminCustomerSchema.parse(request.body);
+    const { userId, customerId } = await createCustomerAccount(input, 'admin', new AppError(409, 'CUSTOMER_CONFLICT', 'Já existe uma conta com este CPF ou e-mail.'));
+    await auth.confirmEmail(userId);
+    return reply.status(201).send({ id: customerId });
+  });
+
   app.post('/api/admin/staff', async (request, reply) => {
     await requireActor(request, ['admin']);
     const input = staffSchema.parse(request.body);
