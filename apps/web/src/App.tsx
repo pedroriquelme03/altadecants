@@ -56,6 +56,7 @@ const EmailLogPage = pick(system, 'EmailLogPage');
 const AuditPage = pick(system, 'AuditPage');
 const SettingsPage = pick(system, 'SettingsPage');
 const GuidePage = pick(() => import('@/pages/guide'), 'GuidePage');
+const TutorialPage = pick(() => import('@/pages/tutorial'), 'TutorialPage');
 const SalesPage = pick(() => import('@/pages/admin/sales'), 'SalesPage');
 const ControlsPage = pick(() => import('@/pages/admin/controls'), 'ControlsPage');
 
@@ -98,7 +99,7 @@ function NotFound() {
 function OperationsLayout() {
   const items: PanelNavItem[] = [
     { to: '/operacao', end: true, label: 'Pedidos', icon: ClipboardList },
-    { to: '/operacao/como-usar', label: 'Como usar', icon: BookOpen },
+    { to: '/operacao/como-usar', label: 'Tutorial', icon: BookOpen },
   ];
   return <PanelLayout title="Setor de Envios" items={items} />;
 }
@@ -144,13 +145,13 @@ export default function App() {
             <Route path="envios/:id" element={<OrderDetailPage />} />
             <Route path="dados" element={<MyDataPage />} />
             <Route path="notificacoes" element={<NotificationsPage />} />
-            <Route path="como-usar" element={<GuidePage audience="customer" />} />
+            <Route path="como-usar" element={<GuidePage />} />
           </Route>
 
           <Route path="operacao" element={<RequireRole roles={['operator', 'admin']}><OperationsLayout /></RequireRole>}>
             <Route index element={<OrdersListPage base="/operacao/pedidos" title="Pedidos" description="Fila ordenada por prioridade e antiguidade. Pedidos pagos e em atraso aparecem primeiro." />} />
             <Route path="pedidos/:id" element={<OrderWorkbenchPage base="/operacao" />} />
-            <Route path="como-usar" element={<GuidePage audience="operator" />} />
+            <Route path="como-usar" element={<TutorialPage audience="operator" />} />
           </Route>
 
           <Route path="admin" element={<RequireRole roles={['admin']}><AdminLayout /></RequireRole>}>
@@ -171,7 +172,7 @@ export default function App() {
             <Route path="notificacoes" element={<EmailLogPage />} />
             <Route path="auditoria" element={<AuditPage />} />
             <Route path="configuracoes" element={<SettingsPage />} />
-            <Route path="como-usar" element={<GuidePage audience="admin" />} />
+            <Route path="como-usar" element={<TutorialPage audience="admin" />} />
           </Route>
         </Routes>
       </Suspense>

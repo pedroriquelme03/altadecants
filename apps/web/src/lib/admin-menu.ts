@@ -31,7 +31,7 @@ export interface AdminMenuItem {
   label: string;
   icon: LucideIcon;
   end?: boolean;
-  /** O que a tela faz (aparece no Como usar). */
+  /** O que a tela faz (aparece no Tutorial). */
   description: string;
   /** Contador exibido no menu. */
   badge?: 'customers' | 'exceptions';
@@ -40,21 +40,21 @@ export interface AdminMenuItem {
 export interface AdminMenuSection {
   /** Título do grupo no menu lateral. Sem título: itens do topo. */
   title?: string;
-  /** Explicação do grupo no Como usar. */
+  /** Explicação do grupo no Tutorial. */
   description: string;
   items: AdminMenuItem[];
 }
 
 /**
  * Menu lateral da administração, na ordem exibida.
- * O Como usar lê esta mesma lista para explicar onde fica cada tela.
+ * O Tutorial lê esta mesma lista para explicar onde fica cada tela.
  */
 export const ADMIN_MENU: AdminMenuSection[] = [
   {
     description: 'No topo do menu, sempre à vista.',
     items: [
       { to: '/admin', end: true, label: 'Visão geral', icon: LayoutDashboard, description: 'Pendências do dia e os números da operação.' },
-      { to: '/admin/como-usar', label: 'Como usar', icon: BookOpen, description: 'Este passo a passo.' },
+      { to: '/admin/como-usar', label: 'Tutorial', icon: BookOpen, description: 'O passo a passo de cada função do sistema.' },
     ],
   },
   {

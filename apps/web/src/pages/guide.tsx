@@ -1,9 +1,7 @@
 import { Link } from 'react-router-dom';
 import { PageHeader, Panel, SoftBadge } from '@/components/common';
 import { Button } from '@/components/ui/button';
-import { ADMIN_MENU } from '@/lib/admin-menu';
 
-type Audience = 'admin' | 'operator' | 'customer';
 type Who = 'cliente' | 'administracao' | 'envios' | 'fora';
 
 const WHO_LABEL: Record<Who, string> = {
@@ -16,7 +14,7 @@ const WHO_LABEL: Record<Who, string> = {
 interface Step {
   who: Who;
   text: string;
-  href?: Partial<Record<Audience, string>>;
+  href?: { customer: string };
   linkLabel?: string;
 }
 
@@ -40,8 +38,6 @@ const CHAPTERS: Chapter[] = [
       {
         who: 'administracao',
         text: 'Em Clientes, filtra Aguardando aprovação, abre a pessoa e clica em Aprovar cadastro. Também dá para criar a conta em Cadastrar cliente: ela já sai aprovada, com uma senha provisória para enviar ao cliente. Se o nome já existir na planilha importada, usa Aprovar e vincular para juntar o registro à conta. Correção solicitada devolve o cadastro para ajuste. Recusar cadastro encerra o acesso.',
-        href: { admin: '/admin/clientes?status=pending_approval' },
-        linkLabel: 'Abrir clientes',
       },
       {
         who: 'cliente',
@@ -59,8 +55,6 @@ const CHAPTERS: Chapter[] = [
       {
         who: 'administracao',
         text: 'Quando o perfume é vendido, a Natália cadastra direto no sistema, sem planilha. Em Vendas, clica em Nova venda, escolhe o perfume, o tipo, o R$/ml e a data, e marca na lista um ou vários clientes. Cada cliente vira uma linha, como na aba VENDAS: APC, ml, custo, total, pagamento, situação e obs. O total é calculado sozinho (R$/ml × ml + custo) e pode ser ajustado. Perfume novo é só digitar o nome. Fechar o popup não perde o que foi preenchido. Pagamento e situação também podem ser trocados direto na lista de vendas. Ao salvar, cada cliente recebe a sua venda no estoque.',
-        href: { admin: '/admin/vendas' },
-        linkLabel: 'Abrir vendas',
       },
       {
         who: 'administracao',
@@ -69,14 +63,10 @@ const CHAPTERS: Chapter[] = [
       {
         who: 'administracao',
         text: 'As outras abas da planilha também ficam no sistema, cada uma com sua tela no menu lateral: em Operação (Envios, Compras, Frete e Programação Nicho), em Financeiro (Caixa TRW, Caixa C6 e Fluxo de caixa) e em Extras (Strikes, Créditos, Descontos e Ponto). Cada tela tem os mesmos campos e os totais da aba original, e o botão Novo registro para lançar.',
-        href: { admin: '/admin/controles/envios' },
-        linkLabel: 'Abrir Envios',
       },
       {
         who: 'administracao',
         text: 'Importar planilha fica só para trazer o histórico antigo, uma vez, nesta ordem: aba CLIENTES (Cadastro de clientes, com endereço), aba VENDAS (Vendas / estoque dos clientes) e, por último, Controles: demais abas da planilha (preenche de uma vez as telas de Operação, Financeiro e Extras). Reimportar não duplica nada, e a planilha nunca sobrescreve pagamento, situação ou valor de item que o sistema já reservou ou movimentou.',
-        href: { admin: '/admin/importar' },
-        linkLabel: 'Importar planilha',
       },
       {
         who: 'administracao',
@@ -101,8 +91,6 @@ const CHAPTERS: Chapter[] = [
       {
         who: 'envios',
         text: 'Em Pedidos, abre a solicitação e clica em Mostrar itens e status. O cliente recebe a lista com o estado de cada perfume: pronto para envio, em separação para decantar, em separação para adesivar, enviado, entregue ou indisponível.',
-        href: { admin: '/admin/pedidos', operator: '/operacao' },
-        linkLabel: 'Abrir pedidos',
       },
       {
         who: 'cliente',
@@ -133,8 +121,6 @@ const CHAPTERS: Chapter[] = [
       {
         who: 'envios',
         text: 'Com os dados recebidos, clica em Iniciar separação e registra o peso em gramas e as medidas da caixa. Em Cotar na SuperFrete, o sistema consulta PAC, SEDEX, Mini Envios e as transportadoras disponíveis, com preço e prazo. Desmarca o que não quiser oferecer e clica em Enviar opções ao cliente. Se a SuperFrete estiver fora do ar, use a Cotação manual com o serviço e o valor cotados no site.',
-        href: { admin: '/admin/pedidos', operator: '/operacao' },
-        linkLabel: 'Abrir pedidos',
       },
       {
         who: 'cliente',
@@ -160,8 +146,6 @@ const CHAPTERS: Chapter[] = [
       {
         who: 'envios',
         text: 'Com o pagamento confirmado, clica em Gerar etiqueta na SuperFrete: o sistema cria, paga com o saldo da carteira da SuperFrete e registra a etiqueta. Imprime o PDF e leva a caixa à transportadora. Sem saldo, a etiqueta fica aguardando: pague no app da SuperFrete e clique em Já paguei.',
-        href: { admin: '/admin/pedidos', operator: '/operacao' },
-        linkLabel: 'Abrir pedidos',
       },
       {
         who: 'envios',
@@ -179,75 +163,30 @@ const CHAPTERS: Chapter[] = [
       {
         who: 'administracao',
         text: 'Em Exceções ficam a troca de endereço, o cancelamento pedido pelo cliente e o pagamento em análise. Endereço em análise segura a etiqueta até a decisão. Cancelamento aprovado devolve os itens ao saldo. Cancelamento com retenção deixa o item indisponível até uma liberação manual.',
-        href: { admin: '/admin/excecoes' },
-        linkLabel: 'Abrir exceções',
       },
     ],
   },
 ];
 
-function isYours(audience: Audience, who: Who) {
-  if (audience === 'customer') return who === 'cliente';
-  if (audience === 'operator') return who === 'envios';
-  return who === 'administracao' || who === 'envios';
-}
-
-export function GuidePage({ audience }: { audience: Audience }) {
-  const description =
-    audience === 'customer'
-      ? 'Do cadastro ao rastreio: o que você faz no portal e o que a equipe faz em seguida.'
-      : 'Do cadastro à baixa do estoque, na ordem em que o sistema executa cada etapa.';
-
+/** Passo a passo do cliente. O da equipe fica em pages/tutorial. */
+export function GuidePage() {
   return (
     <div>
-      <PageHeader eyebrow="Passo a passo" title="Como usar" description={description} />
+      <PageHeader eyebrow="Passo a passo" title="Como usar" description="Do cadastro ao rastreio: o que você faz no portal e o que a equipe faz em seguida." />
       <ol className="space-y-6">
-        {audience === 'admin' && (
-          <li>
-            <Panel title="1. Menu do painel: onde fica cada tela">
-              <p className="mb-5 text-sm text-muted-foreground">
-                O menu lateral segue esta ordem, de cima para baixo. Os grupos podem ser recolhidos clicando no título; o grupo da tela aberta fica sempre aberto.
-              </p>
-              <ol className="space-y-6">
-                {ADMIN_MENU.map((section, sectionIndex) => (
-                  <li key={section.title ?? 'topo'}>
-                    <h3 className="eyebrow mb-1">{section.title ?? 'Topo do menu'}</h3>
-                    <p className="mb-3 text-sm text-muted-foreground">{section.description}</p>
-                    <ol className="space-y-2.5">
-                      {section.items.map((item, itemIndex) => (
-                        <li key={item.to} className="flex gap-3">
-                          <span className="tabular mt-0.5 flex h-6 min-w-9 shrink-0 items-center justify-center border px-1 text-xs text-muted-foreground">
-                            {sectionIndex + 1}.{itemIndex + 1}
-                          </span>
-                          <item.icon className="mt-1 size-4 shrink-0 text-primary" aria-hidden />
-                          <p className="min-w-0 text-sm">
-                            <Link to={item.to} className="font-medium underline-offset-4 hover:underline">
-                              {item.label}
-                            </Link>
-                            <span className="text-muted-foreground"> — {item.description}</span>
-                          </p>
-                        </li>
-                      ))}
-                    </ol>
-                  </li>
-                ))}
-              </ol>
-            </Panel>
-          </li>
-        )}
         {CHAPTERS.map((chapter, chapterIndex) => (
           <li key={chapter.title}>
-            <Panel title={`${chapterIndex + (audience === 'admin' ? 2 : 1)}. ${chapter.title}`}>
+            <Panel title={`${chapterIndex + 1}. ${chapter.title}`}>
               <ol className="space-y-5">
                 {chapter.steps.map((step, stepIndex) => {
-                  const href = step.href?.[audience];
+                  const href = step.href?.customer;
                   return (
                     <li key={step.text} className="flex gap-3">
                       <span className="tabular mt-0.5 flex size-6 shrink-0 items-center justify-center border text-xs text-muted-foreground">{stepIndex + 1}</span>
                       <div className="min-w-0">
                         <div className="mb-1 flex flex-wrap items-center gap-2">
-                          <SoftBadge tone={isYours(audience, step.who) ? 'ok' : undefined}>{WHO_LABEL[step.who]}</SoftBadge>
-                          {isYours(audience, step.who) && <span className="text-xs text-muted-foreground">Sua etapa</span>}
+                          <SoftBadge tone={step.who === 'cliente' ? 'ok' : undefined}>{WHO_LABEL[step.who]}</SoftBadge>
+                          {step.who === 'cliente' && <span className="text-xs text-muted-foreground">Sua etapa</span>}
                         </div>
                         <p className="text-sm">{step.text}</p>
                         {href && (
