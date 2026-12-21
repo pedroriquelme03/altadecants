@@ -81,7 +81,9 @@ function SearchPicker({
             setActive((i) => Math.max(i - 1, 0));
           } else if (e.key === 'Enter' && open && options[active]) {
             e.preventDefault();
-            choose(options[active]);
+            // Nome digitado por inteiro: vale o que foi digitado, não o primeiro da lista.
+            const exact = active === 0 ? options.find((o) => normalize(o) === normalize(value)) : undefined;
+            choose(exact ?? options[active]);
           } else if (e.key === 'Escape' && open) {
             e.stopPropagation();
             setOpen(false);

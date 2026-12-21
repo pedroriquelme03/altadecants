@@ -360,6 +360,14 @@ async function authRoute(request: IncomingMessage, url: URL, path: string, body:
     );
     return { status: 200, json: userJson(rows[0]) };
   }
+  if (path.startsWith('/admin/users/') && request.method === 'PUT') {
+    const { rows } = await db.query(
+      `update auth.users set email_confirmed_at = case when $2 then coalesce(email_confirmed_at, now()) else email_confirmed_at end,
+              encrypted_password = coalesce($3, encrypted_password) where id = $1 returning *`,
+      [path.split('/').pop(), Boolean(body.email_confirm), body.password ? hashPassword(body.password) : null],
+    );
+    return rows[0] ? { status: 200, json: userJson(rows[0]) } : { status: 404, json: { message: 'User not found' } };
+  }
   if (path.startsWith('/admin/users/') && request.method === 'DELETE') {
     await db.query(`delete from auth.users where id = $1`, [path.split('/').pop()]);
     return { status: 200, json: {} };
