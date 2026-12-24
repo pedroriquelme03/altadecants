@@ -35,7 +35,7 @@ export function TermsPage() {
       <h2>O portal</h2>
       <p>O Portal Alta Decants é exclusivo para clientes acompanharem o estoque e solicitarem envios. O cadastro depende de aprovação da empresa.</p>
       <h2>Frete</h2>
-      <p>A Alta Decants custeia 30% do valor do frete e o cliente paga 70%. O envio só é postado depois do pagamento do frete: sem o pagamento, o pedido não é enviado. Para endereços de Foz do Iguaçu, a entrega é grátis, ou o cliente retira o pedido no local, também sem custo.</p>
+      <p>A Alta Decants custeia 30% do valor do frete e o cliente paga 70%. O envio só é postado depois do pagamento do frete: sem o pagamento, o pedido não é enviado. Se o endereço for em Foz do Iguaçu, o cliente também pode retirar o pedido no local, sem pagar frete.</p>
       <h2>Seguro</h2>
       <p>O seguro oferecido pela Alta Decants é limitado a R$ 1.000,00 por caixa, sujeito às condições do serviço. Remessas acima desse valor exigem ciência expressa do cliente. Este aviso não elimina direitos legais do consumidor.</p>
       <h2>Endereço e cancelamentos</h2>

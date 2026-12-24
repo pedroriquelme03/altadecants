@@ -103,25 +103,22 @@ export const ORDER_TIMELINE: OrderStatus[] = [
   'requested', 'picking', 'awaiting_quote', 'awaiting_payment', 'paid', 'label_issued', 'posted', 'delivered',
 ];
 
-/** Forma de entrega: frete pela transportadora ou, em Foz do Iguaçu, entrega grátis e retirada. */
-export type DeliveryMethod = 'shipping' | 'local_delivery' | 'pickup';
+/** Forma de entrega: frete pela transportadora ou, em Foz do Iguaçu, retirada grátis no local. */
+export type DeliveryMethod = 'shipping' | 'pickup';
 
 export const DELIVERY_METHOD_LABEL: Record<DeliveryMethod, string> = {
   shipping: 'Envio com frete',
-  local_delivery: 'Entrega grátis em Foz',
   pickup: 'Retirada no local',
 };
 
-/** Pedidos de Foz usam as mesmas etapas com outro nome, porque não têm etiqueta nem postagem. */
+/** A retirada usa as mesmas etapas com outro nome, porque não tem etiqueta nem postagem. */
 export function orderStatusLabel(status: OrderStatus, method: DeliveryMethod = 'shipping'): string {
-  if (method === 'local_delivery' && status === 'posted') return 'Saiu para entrega';
   if (method === 'pickup' && status === 'label_issued') return 'Pronto para retirada';
   if (method === 'pickup' && status === 'delivered') return 'Retirado';
   return ORDER_STATUS_LABEL[status];
 }
 
 export function orderTimeline(method: DeliveryMethod = 'shipping'): OrderStatus[] {
-  if (method === 'local_delivery') return ['requested', 'picking', 'posted', 'delivered'];
   if (method === 'pickup') return ['requested', 'picking', 'label_issued', 'delivered'];
   return ORDER_TIMELINE;
 }

@@ -115,11 +115,6 @@ export function renderEmail(template: string, payload: Payload, appUrl: string):
           ...(payload.pickup_hours ? [['Horários', String(payload.pickup_hours)] as [string, string]] : []),
         ],
       );
-    case 'order_out_for_delivery':
-      return layout(appUrl, `Saiu para entrega — pedido ${payload.order_number}`, [greeting, 'Seu pedido saiu para entrega no endereço informado em Foz do Iguaçu. A entrega é grátis.'], {
-        label: 'Acompanhar pedido',
-        href: orderLink,
-      });
     case 'order_posted':
       return layout(
         appUrl,

@@ -1,4 +1,4 @@
-import { addressSchema, type AddressInput, formatDate, formatDateTime, formatMoney, formatPhone, isLocalAddress, STOCK_PAYMENT_LABEL, STOCK_PRODUCTION_LABEL } from '@alta/shared';
+import { addressSchema, type AddressInput, type DeliveryMethod, formatDate, formatDateTime, formatMoney, formatPhone, isLocalAddress, STOCK_PAYMENT_LABEL, STOCK_PRODUCTION_LABEL } from '@alta/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Bell, BookOpen, Boxes, CreditCard, ExternalLink, Package, Truck, User } from 'lucide-react';
@@ -298,7 +298,7 @@ export function RequestShipmentPage() {
               <li>Você envia os dados do destinatário.</li>
               <li>A equipe calcula o frete na SuperFrete e você aprova peso e valor.</li>
               <li>Depois do pagamento, a caixa segue para os Correios e você recebe o rastreio.</li>
-              <li>Endereço em Foz do Iguaçu? A entrega é grátis, ou você retira no local.</li>
+              <li>Endereço em Foz do Iguaçu? Você também pode retirar no local, sem pagar frete.</li>
             </ol>
           </Panel>
           <Panel title="Resumo">
@@ -485,7 +485,7 @@ function shipmentStatusLabel(production: string | undefined, payment: string | u
   return payment && payment !== 'paid' ? `${label}, pagamento pendente` : label;
 }
 
-type LocalMethod = 'local_delivery' | 'pickup';
+type LocalMethod = DeliveryMethod;
 
 function usePickupInfo() {
   const settings = useSettings();
@@ -494,12 +494,12 @@ function usePickupInfo() {
   return address ? `${address}. ${hours ? `Horários: ${hours}` : 'Combine o horário com o Setor de Envios pelo WhatsApp.'}` : 'Combine o endereço e o horário com o Setor de Envios pelo WhatsApp.';
 }
 
-/** Endereço em Foz do Iguaçu: as duas formas são grátis, e quem escolhe é o cliente. */
+/** Endereço em Foz do Iguaçu: o cliente escolhe entre receber com frete e retirar grátis. */
 function LocalMethodChoice({ value, onChange }: { value: LocalMethod | ''; onChange: (value: LocalMethod) => void }) {
   const pickupInfo = usePickupInfo();
-  const options: { value: LocalMethod; title: string; text: string }[] = [
-    { value: 'local_delivery', title: 'Receber em casa', text: 'A equipe entrega no endereço informado.' },
-    { value: 'pickup', title: 'Retirar no local', text: pickupInfo },
+  const options: { value: LocalMethod; title: string; price: string; text: string }[] = [
+    { value: 'shipping', title: 'Receber em casa', price: 'Com frete', text: 'A equipe calcula o frete e você aprova o valor antes de pagar.' },
+    { value: 'pickup', title: 'Retirar no local', price: 'Grátis', text: pickupInfo },
   ];
   return (
     <RadioGroup value={value} onValueChange={(v) => onChange(v as LocalMethod)} className="sm:grid-cols-2" aria-label="Como você quer receber">
@@ -509,7 +509,7 @@ function LocalMethodChoice({ value, onChange }: { value: LocalMethod | ''; onCha
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-medium">{option.title}</span>
-              <span className="text-primary">Grátis</span>
+              <span className={option.value === 'pickup' ? 'text-primary' : 'text-muted-foreground'}>{option.price}</span>
             </span>
             <span className="mt-1 block text-sm leading-normal text-muted-foreground">{option.text}</span>
           </span>
@@ -521,21 +521,21 @@ function LocalMethodChoice({ value, onChange }: { value: LocalMethod | ''; onCha
 
 /** Troca da forma de entrega antes de a equipe terminar o pedido. */
 function ChangeLocalMethod({ order, pending, onChoose }: { order: OrderRow; pending: boolean; onChoose: (value: LocalMethod) => void }) {
-  const current = order.delivery_method === 'shipping' ? '' : order.delivery_method;
-  const [open, setOpen] = useState(!current);
-  const [value, setValue] = useState<LocalMethod | ''>(current);
+  const current = order.delivery_method;
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState<LocalMethod>(current);
   if (!open) {
     return (
       <Button variant="link" className="mt-2 h-auto px-0" onClick={() => setOpen(true)}>
-        Trocar a forma de entrega
+        {current === 'pickup' ? 'Prefiro receber em casa, com frete' : 'Prefiro retirar no local, grátis'}
       </Button>
     );
   }
   return (
     <div className="mt-4 space-y-3 border-t pt-4">
-      <p className="text-sm">{current ? 'Escolha como você quer receber.' : 'Seu endereço é em Foz do Iguaçu: você não precisa pagar frete. Escolha como quer receber.'}</p>
+      <p className="text-sm">Escolha como você quer receber.</p>
       <LocalMethodChoice value={value} onChange={setValue} />
-      <SubmitButton pending={pending} disabled={!value || value === current} onClick={() => value && onChoose(value)}>
+      <SubmitButton pending={pending} disabled={value === current} onClick={() => onChoose(value)}>
         Confirmar forma de entrega
       </SubmitButton>
     </div>
@@ -666,7 +666,7 @@ function CustomerShipmentSteps({ order, items, onDone }: { order: OrderRow; item
           })}
           noValidate
         >
-          <p className="text-sm text-muted-foreground">Confira o endereço. Ele é usado para calcular o frete e emitir a etiqueta. Em Foz do Iguaçu, a entrega é grátis.</p>
+          <p className="text-sm text-muted-foreground">Confira o endereço. Ele é usado para calcular o frete e emitir a etiqueta. Em Foz do Iguaçu, você também pode retirar no local, grátis.</p>
           <AddressFields prefix="" withRecipient />
           {local && (
             <div>
@@ -689,7 +689,7 @@ function CustomerShipmentSteps({ order, items, onDone }: { order: OrderRow; item
   } else if (order.delivery_method !== 'shipping') {
     body = (
       <p className="text-sm text-muted-foreground">
-        {order.delivery_method === 'pickup' ? 'Você vai retirar no local, sem custo. Avisaremos quando o pedido estiver pronto.' : 'A entrega no seu endereço é grátis. Avisaremos quando o pedido sair.'}
+        Você vai retirar no local, sem custo. Avisaremos quando o pedido estiver pronto.
       </p>
     );
   } else if (order.status === 'awaiting_quote' && rejections.data?.[0]) {

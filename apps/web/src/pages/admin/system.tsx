@@ -26,7 +26,6 @@ const TEMPLATE_LABEL: Record<string, string> = {
   order_cancelled_unpaid: 'Cancelamento por inadimplência',
   order_posted: 'Postagem e rastreamento',
   order_ready_pickup: 'Pronto para retirada',
-  order_out_for_delivery: 'Saiu para entrega',
 };
 
 type EmailRow = { id: string; template: string; to_email: string; subject: string | null; status: string; attempts: number; last_error: string | null; sent_at: string | null; created_at: string };

@@ -81,7 +81,7 @@ describe('importador', () => {
   });
 });
 
-describe('entrega em Foz do Iguaçu', () => {
+describe('retirada em Foz do Iguaçu', () => {
   it('reconhece a cidade com ou sem acento, só no PR', () => {
     expect(isLocalAddress({ city: 'Foz do Iguaçu', state: 'PR' })).toBe(true);
     expect(isLocalAddress({ city: ' FOZ  do iguacu ', state: 'pr' })).toBe(true);
@@ -91,7 +91,6 @@ describe('entrega em Foz do Iguaçu', () => {
   });
 
   it('usa nomes próprios nas etapas sem etiqueta', () => {
-    expect(orderStatusLabel('posted', 'local_delivery')).toBe('Saiu para entrega');
     expect(orderStatusLabel('label_issued', 'pickup')).toBe('Pronto para retirada');
     expect(orderStatusLabel('posted')).toBe('Postado');
     expect(orderTimeline('pickup')).not.toContain('awaiting_payment');

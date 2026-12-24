@@ -40,7 +40,7 @@ function daysSince(value: string) {
 
 /** Pagamento do frete do pedido, resumido para a lista. */
 const FREIGHT_PAYMENT = {
-  free: 'Grátis (Foz)',
+  free: 'Grátis (retirada)',
   none: 'Sem cobrança ainda',
   pending: 'Aguardando pagamento',
   review: 'Em análise',
@@ -356,28 +356,23 @@ function NextStep({ order, onDone, box }: { order: OrderRow; box: ReturnType<typ
           <p className="mb-3 text-sm text-muted-foreground">
             {order.delivery_method === 'pickup'
               ? 'Endereço em Foz do Iguaçu: o cliente vai retirar no local. Inicie a separação; não precisa pesar nem cotar.'
-              : order.delivery_method === 'local_delivery'
-                ? 'Endereço em Foz do Iguaçu: a entrega é grátis, feita pela equipe. Inicie a separação; não precisa pesar nem cotar.'
-                : 'Dados recebidos. Inicie a separação para pesar a caixa e cotar na SuperFrete.'}
+              : 'Dados recebidos. Inicie a separação para pesar a caixa e cotar na SuperFrete.'}
           </p>
           <SubmitAction label="Iniciar separação" action={() => rpc('transition_order', { p_order: order.id, p_to: 'picking' })} onDone={onDone} />
         </Panel>
       );
     case 'picking':
-      if (order.delivery_method !== 'shipping') {
-        const pickup = order.delivery_method === 'pickup';
+      if (order.delivery_method === 'pickup') {
         return (
-          <Panel title={pickup ? 'Separar para retirada' : 'Separar para entrega em Foz'}>
+          <Panel title="Separar para retirada">
             {order.address_hold ? (
               <p className="text-sm text-warning">Alteração de endereço em análise. O pedido fica bloqueado até a decisão da administração.</p>
             ) : (
               <>
                 <p className="mb-3 text-sm text-muted-foreground">
-                  {pickup
-                    ? 'Separe os produtos. Quando estiver tudo pronto, avise o cliente pelo botão abaixo.'
-                    : 'Separe os produtos. Clique no botão quando a entrega sair: os itens passam para Enviado e o cliente é avisado.'}
+                  Separe os produtos. Quando estiver tudo pronto, avise o cliente pelo botão abaixo.
                 </p>
-                <SubmitAction label={pickup ? 'Pronto para retirada' : 'Saiu para entrega'} action={() => rpc('finish_local_order', { p_order: order.id })} onDone={onDone} />
+                <SubmitAction label="Pronto para retirada" action={() => rpc('finish_local_order', { p_order: order.id })} onDone={onDone} />
               </>
             )}
           </Panel>
@@ -463,10 +458,10 @@ function NextStep({ order, onDone, box }: { order: OrderRow; box: ReturnType<typ
       return <PostingPanel orderId={order.id} onDone={onDone} />;
     case 'posted':
       return (
-        <Panel title={order.delivery_method === 'local_delivery' ? 'Saiu para entrega' : 'Em transporte'}>
+        <Panel title="Em transporte">
           <div className="flex flex-wrap gap-2">
             <SubmitAction label="Marcar como entregue" action={() => rpc('mark_delivered', { p_order: order.id })} onDone={onDone} />
-            {order.delivery_method === 'shipping' && <ActionDialog
+            <ActionDialog
               trigger={<Button variant="outline">Atualizar rastreio</Button>}
               title="Atualizar rastreio"
               fields={[
@@ -479,7 +474,7 @@ function NextStep({ order, onDone, box }: { order: OrderRow; box: ReturnType<typ
                 await rpc('update_tracking', { p_order: order.id, p_code: code, p_last_status: status || null });
                 await onDone();
               }}
-            />}
+            />
           </div>
         </Panel>
       );

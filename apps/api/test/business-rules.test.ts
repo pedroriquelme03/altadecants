@@ -311,7 +311,7 @@ describe('cobertura, análise de valor e regras', () => {
 
     const { rows } = await pool.query(`select kind, text, text_version, user_id from public.rule_acceptances where order_id = $1`, [order.id]);
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({ kind: 'shipment_rules', text_version: '2026-12-24', user_id: a.userId });
+    expect(rows[0]).toMatchObject({ kind: 'shipment_rules', text_version: '2026-12-24.2', user_id: a.userId });
     expect(rows[0].text).toContain('custeia');
 
     const own = await asUser(pool, a.userId, async (c) => (await c.query(`select count(*)::int as n from public.rule_acceptances`)).rows[0].n);
@@ -608,7 +608,7 @@ describe('ajustes da reunião', () => {
   });
 });
 
-describe('entrega em Foz do Iguaçu', () => {
+describe('retirada em Foz do Iguaçu', () => {
   const foz = { recipient_name: 'Cliente Foz', cep: '85851000', street: 'Av. Brasil', number: '100', neighborhood: 'Centro', city: 'foz do iguacu', state: 'pr' };
   const row = async (id: string) => (await pool.query(`select status, delivery_method from public.orders where id = $1`, [id])).rows[0];
   const stockStatus = async (id: string) => (await pool.query(`select production_status from public.stock_items where id = $1`, [id])).rows[0].production_status;
@@ -627,23 +627,19 @@ describe('entrega em Foz do Iguaçu', () => {
     return { id: order.id as string, item, userId: a.userId };
   }
 
-  it('entrega grátis: sem frete, sai para entrega com baixa e termina entregue', async () => {
-    const o = await localOrder('local_delivery');
+  it('receber em casa em Foz segue com frete, sem atalho', async () => {
+    const o = await localOrder('shipping');
     await staff(`select public.transition_order($1, 'picking')`, [o.id]);
-    // Não pode cair no caminho do frete.
-    await expect(staff(`select public.register_box($1, 500, 20, 15, 10)`, [o.id])).rejects.toSatisfy((e) => errorCode(e) === 'INVALID_TRANSITION');
-    await staff(`select public.finish_local_order($1)`, [o.id]);
-    expect((await row(o.id)).status).toBe('posted');
-    expect(await stockStatus(o.item)).toBe('shipped');
-    await staff(`select public.mark_delivered($1)`, [o.id]);
-    expect((await row(o.id)).status).toBe('delivered');
-    expect(await stockStatus(o.item)).toBe('delivered');
-    expect((await pool.query(`select 1 from public.charges where order_id = $1`, [o.id])).rowCount).toBe(0);
+    await expect(staff(`select public.transition_order($1, 'posted')`, [o.id])).rejects.toSatisfy((e) => errorCode(e) === 'INVALID_TRANSITION');
+    await staff(`select public.register_box($1, 500, 20, 15, 10)`, [o.id]);
+    expect(await row(o.id)).toEqual({ status: 'awaiting_quote', delivery_method: 'shipping' });
+    await expect(localOrder('local_delivery')).rejects.toSatisfy((e) => errorCode(e) === 'VALIDATION');
   });
 
   it('retirada: reserva continua até o cliente buscar', async () => {
     const o = await localOrder('pickup');
     await staff(`select public.transition_order($1, 'picking')`, [o.id]);
+    await expect(staff(`select public.register_box($1, 500, 20, 15, 10)`, [o.id])).rejects.toSatisfy((e) => errorCode(e) === 'INVALID_TRANSITION');
     await staff(`select public.finish_local_order($1)`, [o.id]);
     expect((await row(o.id)).status).toBe('label_issued');
     expect(await stockStatus(o.item)).toBe('stock');
@@ -656,8 +652,8 @@ describe('entrega em Foz do Iguaçu', () => {
     expect(mails.map((m) => m.template)).toEqual(['order_ready_pickup']);
   });
 
-  it('fora de Foz não tem entrega grátis, nem pela escolha posterior', async () => {
-    await expect(localOrder('local_delivery', shippingAddress)).rejects.toSatisfy((e) => errorCode(e) === 'VALIDATION');
+  it('fora de Foz não tem retirada, nem pela escolha posterior', async () => {
+    await expect(localOrder('pickup', shippingAddress)).rejects.toSatisfy((e) => errorCode(e) === 'VALIDATION');
     await expect(localOrder('pickup', { ...foz, state: 'SP' })).rejects.toSatisfy((e) => errorCode(e) === 'VALIDATION');
     const o = await localOrder(null, shippingAddress);
     await expect(asUser(pool, o.userId, (c) => c.query(`select public.choose_delivery_method($1, 'pickup')`, [o.id]))).rejects.toSatisfy((e) => errorCode(e) === 'VALIDATION');
@@ -670,17 +666,19 @@ describe('entrega em Foz do Iguaçu', () => {
     await expect(staff(`select public.mark_delivered($1)`, [o.id])).rejects.toSatisfy((e) => errorCode(e) === 'INVALID_TRANSITION');
   });
 
-  it('pedido de Foz já cotado pode virar entrega grátis; outro cliente não mexe', async () => {
+  it('pedido de Foz já cotado pode virar retirada e voltar ao frete; outro cliente não mexe', async () => {
     const o = await localOrder(null);
     await staff(`select public.transition_order($1, 'picking')`, [o.id]);
     await staff(`select public.register_box($1, 500, 20, 15, 10)`, [o.id]);
     await staff(`select public.publish_quote($1, 5000, 'PAC')`, [o.id]);
     const other = await createCustomer(pool);
     await expect(asUser(pool, other.userId, (c) => c.query(`select public.choose_delivery_method($1, 'pickup')`, [o.id]))).rejects.toSatisfy((e) => errorCode(e) === 'NOT_FOUND');
-    await asUser(pool, o.userId, (c) => c.query(`select public.choose_delivery_method($1, 'local_delivery')`, [o.id]));
-    expect(await row(o.id)).toEqual({ status: 'picking', delivery_method: 'local_delivery' });
+    await asUser(pool, o.userId, (c) => c.query(`select public.choose_delivery_method($1, 'pickup')`, [o.id]));
+    expect(await row(o.id)).toEqual({ status: 'picking', delivery_method: 'pickup' });
     await expect(asUser(pool, o.userId, (c) => c.query(`select public.approve_freight($1)`, [o.id]))).rejects.toSatisfy((e) => errorCode(e) === 'INVALID_STATE');
     await expect(asUser(pool, o.userId, (c) => c.query(`select public.finish_local_order($1)`, [o.id]))).rejects.toSatisfy((e) => errorCode(e) === 'FORBIDDEN');
+    await asUser(pool, o.userId, (c) => c.query(`select public.choose_delivery_method($1, 'shipping')`, [o.id]));
+    expect(await row(o.id)).toEqual({ status: 'picking', delivery_method: 'shipping' });
   });
 
   it('endereço novo fora de Foz devolve o pedido ao frete', async () => {
