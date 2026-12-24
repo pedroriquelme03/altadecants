@@ -103,6 +103,35 @@ export const ORDER_TIMELINE: OrderStatus[] = [
   'requested', 'picking', 'awaiting_quote', 'awaiting_payment', 'paid', 'label_issued', 'posted', 'delivered',
 ];
 
+/** Forma de entrega: frete pela transportadora ou, em Foz do Iguaçu, entrega grátis e retirada. */
+export type DeliveryMethod = 'shipping' | 'local_delivery' | 'pickup';
+
+export const DELIVERY_METHOD_LABEL: Record<DeliveryMethod, string> = {
+  shipping: 'Envio com frete',
+  local_delivery: 'Entrega grátis em Foz',
+  pickup: 'Retirada no local',
+};
+
+/** Pedidos de Foz usam as mesmas etapas com outro nome, porque não têm etiqueta nem postagem. */
+export function orderStatusLabel(status: OrderStatus, method: DeliveryMethod = 'shipping'): string {
+  if (method === 'local_delivery' && status === 'posted') return 'Saiu para entrega';
+  if (method === 'pickup' && status === 'label_issued') return 'Pronto para retirada';
+  if (method === 'pickup' && status === 'delivered') return 'Retirado';
+  return ORDER_STATUS_LABEL[status];
+}
+
+export function orderTimeline(method: DeliveryMethod = 'shipping'): OrderStatus[] {
+  if (method === 'local_delivery') return ['requested', 'picking', 'posted', 'delivered'];
+  if (method === 'pickup') return ['requested', 'picking', 'label_issued', 'delivered'];
+  return ORDER_TIMELINE;
+}
+
+/** Mesma regra da função is_local_address do banco, que é quem decide. */
+export function isLocalAddress(address: { city?: string | null; state?: string | null } | null | undefined): boolean {
+  const city = (address?.city ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+  return city === 'foz do iguacu' && (address?.state ?? '').trim().toUpperCase() === 'PR';
+}
+
 export const CUSTOMER_STATUS_LABEL: Record<string, string> = {
   imported: 'Importado (sem conta)',
   pending_email: 'Aguardando e-mail',

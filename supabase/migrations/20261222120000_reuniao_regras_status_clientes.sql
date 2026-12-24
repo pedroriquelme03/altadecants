@@ -17,7 +17,7 @@ update public.settings set value = '2' where key = 'sla.post_business_days';
 create or replace function public.shipment_rules_text() returns text
 language sql stable security definer set search_path = public as $$
   select format(
-    'A Alta Decants custeia %s%% do frete. Você paga o restante depois de aprovar a cotação. O envio só é postado depois do pagamento do frete: sem o pagamento,trabalhan o pedido não é enviado. O prazo de separação e despacho do seu pedido é de %s dias úteis após o pagamento do frete.',
+    'A Alta Decants custeia %s%% do frete. Você paga o restante depois de aprovar a cotação. O envio só é postado depois do pagamento do frete: sem o pagamento, o pedido não é enviado. O prazo de separação e despacho do seu pedido é de %s dias úteis após o pagamento do frete.',
     coalesce((select value #>> '{}' from public.settings where key = 'freight.subsidy_pct'), '30'),
     coalesce((select value #>> '{}' from public.settings where key = 'sla.post_business_days'), '2'));
 $$;

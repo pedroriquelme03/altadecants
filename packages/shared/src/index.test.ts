@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCpf, isValidCpf, maskCpf, parseMoneyToCents, signupSchema, splitFreight, suggestMapping } from './index';
+import { formatCpf, isLocalAddress, isValidCpf, maskCpf, orderStatusLabel, orderTimeline, parseMoneyToCents, signupSchema, splitFreight, suggestMapping } from './index';
 
 describe('CPF', () => {
   it('valida dígitos verificadores', () => {
@@ -78,5 +78,22 @@ describe('importador', () => {
       payment_status: 'Pagamento',
       production_status: 'Status',
     });
+  });
+});
+
+describe('entrega em Foz do Iguaçu', () => {
+  it('reconhece a cidade com ou sem acento, só no PR', () => {
+    expect(isLocalAddress({ city: 'Foz do Iguaçu', state: 'PR' })).toBe(true);
+    expect(isLocalAddress({ city: ' FOZ  do iguacu ', state: 'pr' })).toBe(true);
+    expect(isLocalAddress({ city: 'Foz do Iguaçu', state: 'SP' })).toBe(false);
+    expect(isLocalAddress({ city: 'Cascavel', state: 'PR' })).toBe(false);
+    expect(isLocalAddress(null)).toBe(false);
+  });
+
+  it('usa nomes próprios nas etapas sem etiqueta', () => {
+    expect(orderStatusLabel('posted', 'local_delivery')).toBe('Saiu para entrega');
+    expect(orderStatusLabel('label_issued', 'pickup')).toBe('Pronto para retirada');
+    expect(orderStatusLabel('posted')).toBe('Postado');
+    expect(orderTimeline('pickup')).not.toContain('awaiting_payment');
   });
 });

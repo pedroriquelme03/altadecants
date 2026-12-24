@@ -1,4 +1,4 @@
-import { formatDateTime, formatMoney, ORDER_STATUS_LABEL, ORDER_TIMELINE, type OrderStatus } from '@alta/shared';
+import { DELIVERY_METHOD_LABEL, type DeliveryMethod, formatDateTime, formatMoney, ORDER_STATUS_LABEL, type OrderStatus, orderStatusLabel, orderTimeline } from '@alta/shared';
 import { Vial } from '@/components/brand';
 import { formatAddress, KeyValue, Panel } from '@/components/common';
 import { Stepper, StepperItem } from '@/components/ui/stepper';
@@ -18,20 +18,21 @@ const STEP_TIME: Partial<Record<OrderStatus, keyof OrderRow>> = {
 export function OrderTimeline({ order }: { order: OrderRow }) {
   // Em análise, a etapa exibida é o pagamento; cancelado mostra só até onde chegou o histórico.
   const current = order.status === 'payment_review' ? 'awaiting_payment' : order.status;
-  const index = ORDER_TIMELINE.indexOf(current);
+  const timeline = orderTimeline(order.delivery_method);
+  const index = timeline.indexOf(current);
   return (
     <Stepper>
-      {ORDER_TIMELINE.map((status, i) => {
+      {timeline.map((status, i) => {
         const key = STEP_TIME[status];
         const time = key ? (order[key] as string | null) : null;
         const finished = order.status === 'delivered';
         return (
           <StepperItem
             key={status}
-            title={status === 'awaiting_payment' && order.status === 'payment_review' ? ORDER_STATUS_LABEL.payment_review : ORDER_STATUS_LABEL[status]}
+            title={status === 'awaiting_payment' && order.status === 'payment_review' ? ORDER_STATUS_LABEL.payment_review : orderStatusLabel(status, order.delivery_method)}
             state={order.status === 'cancelled' ? (time ? 'completed' : 'inactive') : i < index || finished ? 'completed' : i === index ? 'active' : 'inactive'}
             description={time ? formatDateTime(time) : undefined}
-            last={i === ORDER_TIMELINE.length - 1}
+            last={i === timeline.length - 1}
           />
         );
       })}
@@ -97,6 +98,16 @@ export function AddressPanel({ order }: { order: OrderRow }) {
 }
 
 export function FreightBreakdown({ order, staff }: { order: OrderRow; staff?: boolean }) {
+  if (order.delivery_method !== 'shipping') {
+    return (
+      <dl>
+        <KeyValue label="Forma">{DELIVERY_METHOD_LABEL[order.delivery_method]}</KeyValue>
+        <KeyValue label="Frete">
+          <span className="text-lg text-primary">Grátis</span>
+        </KeyValue>
+      </dl>
+    );
+  }
   if (order.freight_total_cents === null) {
     return <p className="text-sm text-muted-foreground">O frete será informado depois que a caixa for embalada e cotada.</p>;
   }
@@ -119,14 +130,14 @@ export function FreightBreakdown({ order, staff }: { order: OrderRow; staff?: bo
   );
 }
 
-export function OrderHistory({ events }: { events: OrderEvent[] }) {
+export function OrderHistory({ events, method }: { events: OrderEvent[]; method?: DeliveryMethod }) {
   return (
     <ul className="space-y-3 text-sm">
       {events.map((event) => (
         <li key={event.id} className="grid gap-1 border-b pb-3 last:border-b-0 sm:grid-cols-[9.5rem_1fr]">
           <span className="tabular text-xs text-muted-foreground">{formatDateTime(event.created_at)}</span>
           <span>
-            <span className="block">{event.to_status ? ORDER_STATUS_LABEL[event.to_status] : (EVENT_LABEL[event.event_type] ?? event.event_type)}</span>
+            <span className="block">{event.to_status ? orderStatusLabel(event.to_status, method) : (EVENT_LABEL[event.event_type] ?? event.event_type)}</span>
             {event.note && <span className="block text-xs text-muted-foreground">{event.note}</span>}
             <span className="block text-xs text-muted-foreground">{ACTOR_LABEL[event.actor_role] ?? event.actor_role}</span>
           </span>

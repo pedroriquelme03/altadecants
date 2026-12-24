@@ -1,4 +1,4 @@
-import { CHARGE_STATUS_LABEL, formatDateTime, formatMoney, formatPhone, ORDER_STATUS_LABEL, ORDER_STATUSES, type OrderStatus, parseMoneyToCents, splitFreight, STOCK_PRODUCTION_LABEL } from '@alta/shared';
+import { CHARGE_STATUS_LABEL, DELIVERY_METHOD_LABEL, formatDateTime, formatMoney, formatPhone, ORDER_STATUS_LABEL, ORDER_STATUSES, type OrderStatus, parseMoneyToCents, splitFreight, STOCK_PRODUCTION_LABEL } from '@alta/shared';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ArrowLeft, ExternalLink } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -40,6 +40,7 @@ function daysSince(value: string) {
 
 /** Pagamento do frete do pedido, resumido para a lista. */
 const FREIGHT_PAYMENT = {
+  free: 'Grátis (Foz)',
   none: 'Sem cobrança ainda',
   pending: 'Aguardando pagamento',
   review: 'Em análise',
@@ -52,6 +53,7 @@ function freightPayment(order: OrderRow): FreightPayment {
   if (order.status === 'payment_review') return 'review';
   if (order.paid_at || order.charge_status === 'paid') return 'paid';
   if (order.status === 'cancelled') return 'cancelled';
+  if (order.delivery_method !== 'shipping') return 'free';
   return order.status === 'awaiting_payment' ? 'pending' : 'none';
 }
 
@@ -64,6 +66,7 @@ export function OrdersListPage({ base, title, description }: { base: string; tit
   const perfumeFilter = params.get('perfume') ?? '';
   const payment = params.get('pagamento') ?? '';
   const situation = params.get('situacao') ?? '';
+  const delivery = params.get('entrega') ?? '';
   const onlyLate = params.get('atrasados') === '1';
 
   const set = (key: string, value: string) => {
@@ -88,9 +91,10 @@ export function OrdersListPage({ base, title, description }: { base: string; tit
       .filter((o) => !perfumeFilter.trim() || o.item_names?.some((name) => matchesText(name, perfumeFilter)))
       .filter((o) => !payment || freightPayment(o) === payment)
       .filter((o) => !situation || o.item_situations?.includes(situation))
+      .filter((o) => !delivery || o.delivery_method === delivery)
       .filter((o) => !onlyLate || o.prep_overdue || o.post_overdue)
       .sort((a, b) => QUEUE_PRIORITY[a.status] - QUEUE_PRIORITY[b.status] || new Date(a.requested_at).getTime() - new Date(b.requested_at).getTime());
-  }, [query.data, status, search, customerFilter, perfumeFilter, payment, situation, onlyLate]);
+  }, [query.data, status, search, customerFilter, perfumeFilter, payment, situation, delivery, onlyLate]);
 
   return (
     <div>
@@ -121,6 +125,14 @@ export function OrdersListPage({ base, title, description }: { base: string; tit
           {ORDER_STATUSES.map((s) => (
             <option key={s} value={s}>
               {ORDER_STATUS_LABEL[s]} ({counts.get(s) ?? 0})
+            </option>
+          ))}
+        </NativeSelect>
+        <NativeSelect value={delivery} onChange={(e) => set('entrega', e.target.value)} aria-label="Filtrar por forma de entrega">
+          <option value="">Toda entrega</option>
+          {Object.entries(DELIVERY_METHOD_LABEL).map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
             </option>
           ))}
         </NativeSelect>
@@ -158,11 +170,12 @@ export function OrdersListPage({ base, title, description }: { base: string; tit
                     </TableCell>
                     <TableCell>{order.customer_name}</TableCell>
                     <TableCell>
-                      <OrderStatusBadge status={order.status} />
+                      <OrderStatusBadge status={order.status} method={order.delivery_method} />
+                      {order.delivery_method !== 'shipping' && <span className="mt-1 block text-xs text-muted-foreground">{DELIVERY_METHOD_LABEL[order.delivery_method]}</span>}
                       {order.review_pending && <span className="ml-1"><SoftBadge tone="warn">Em análise</SoftBadge></span>}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
-                      <SoftBadge tone={{ none: undefined, cancelled: undefined, pending: 'warn', review: 'warn', paid: 'ok' }[freightPayment(order)] as 'ok' | 'warn' | undefined}>
+                      <SoftBadge tone={{ free: 'ok', none: undefined, cancelled: undefined, pending: 'warn', review: 'warn', paid: 'ok' }[freightPayment(order)] as 'ok' | 'warn' | undefined}>
                         {FREIGHT_PAYMENT[freightPayment(order)]}
                       </SoftBadge>
                     </TableCell>
@@ -192,6 +205,7 @@ function DeadlineCell({ order }: { order: OrderRow }) {
   if (order.prep_overdue || order.post_overdue) return <SoftBadge tone="bad">Atrasado</SoftBadge>;
   if (order.status === 'awaiting_payment') return <span className="tabular text-xs text-muted-foreground">Aguardando o cliente</span>;
   if (['requested', 'picking', 'awaiting_quote'].includes(order.status)) return <span className="tabular text-xs text-muted-foreground">{formatDateTime(order.prep_due_at)}</span>;
+  if (order.delivery_method === 'pickup' && order.status === 'label_issued') return <span className="tabular text-xs text-muted-foreground">Aguardando o cliente</span>;
   if (['paid', 'label_issued'].includes(order.status)) return <span className="tabular text-xs text-muted-foreground">{formatDateTime(order.post_due_at)}</span>;
   return <span className="text-xs text-muted-foreground">—</span>;
 }
@@ -339,11 +353,36 @@ function NextStep({ order, onDone, box }: { order: OrderRow; box: ReturnType<typ
       }
       return (
         <Panel title="Próxima etapa">
-          <p className="mb-3 text-sm text-muted-foreground">Dados recebidos. Inicie a separação para pesar a caixa e cotar na SuperFrete.</p>
+          <p className="mb-3 text-sm text-muted-foreground">
+            {order.delivery_method === 'pickup'
+              ? 'Endereço em Foz do Iguaçu: o cliente vai retirar no local. Inicie a separação; não precisa pesar nem cotar.'
+              : order.delivery_method === 'local_delivery'
+                ? 'Endereço em Foz do Iguaçu: a entrega é grátis, feita pela equipe. Inicie a separação; não precisa pesar nem cotar.'
+                : 'Dados recebidos. Inicie a separação para pesar a caixa e cotar na SuperFrete.'}
+          </p>
           <SubmitAction label="Iniciar separação" action={() => rpc('transition_order', { p_order: order.id, p_to: 'picking' })} onDone={onDone} />
         </Panel>
       );
     case 'picking':
+      if (order.delivery_method !== 'shipping') {
+        const pickup = order.delivery_method === 'pickup';
+        return (
+          <Panel title={pickup ? 'Separar para retirada' : 'Separar para entrega em Foz'}>
+            {order.address_hold ? (
+              <p className="text-sm text-warning">Alteração de endereço em análise. O pedido fica bloqueado até a decisão da administração.</p>
+            ) : (
+              <>
+                <p className="mb-3 text-sm text-muted-foreground">
+                  {pickup
+                    ? 'Separe os produtos. Quando estiver tudo pronto, avise o cliente pelo botão abaixo.'
+                    : 'Separe os produtos. Clique no botão quando a entrega sair: os itens passam para Enviado e o cliente é avisado.'}
+                </p>
+                <SubmitAction label={pickup ? 'Pronto para retirada' : 'Saiu para entrega'} action={() => rpc('finish_local_order', { p_order: order.id })} onDone={onDone} />
+              </>
+            )}
+          </Panel>
+        );
+      }
       return (
         <Panel title="Embalar e pesar">
           <BoxForm order={order} box={box} onDone={onDone} />
@@ -413,13 +452,21 @@ function NextStep({ order, onDone, box }: { order: OrderRow; box: ReturnType<typ
         </Panel>
       );
     case 'label_issued':
+      if (order.delivery_method === 'pickup') {
+        return (
+          <Panel title="Aguardando a retirada">
+            <p className="mb-3 text-sm text-muted-foreground">O cliente foi avisado. Clique só depois de entregar os produtos a ele: os itens passam para Entregue.</p>
+            <SubmitAction label="Marcar como retirado" action={() => rpc('mark_delivered', { p_order: order.id })} onDone={onDone} />
+          </Panel>
+        );
+      }
       return <PostingPanel orderId={order.id} onDone={onDone} />;
     case 'posted':
       return (
-        <Panel title="Em transporte">
+        <Panel title={order.delivery_method === 'local_delivery' ? 'Saiu para entrega' : 'Em transporte'}>
           <div className="flex flex-wrap gap-2">
             <SubmitAction label="Marcar como entregue" action={() => rpc('mark_delivered', { p_order: order.id })} onDone={onDone} />
-            <ActionDialog
+            {order.delivery_method === 'shipping' && <ActionDialog
               trigger={<Button variant="outline">Atualizar rastreio</Button>}
               title="Atualizar rastreio"
               fields={[
@@ -432,7 +479,7 @@ function NextStep({ order, onDone, box }: { order: OrderRow; box: ReturnType<typ
                 await rpc('update_tracking', { p_order: order.id, p_code: code, p_last_status: status || null });
                 await onDone();
               }}
-            />
+            />}
           </div>
         </Panel>
       );
@@ -596,7 +643,8 @@ export function OrderWorkbenchPage({ base }: { base: string }) {
         title={order.number}
         description={
           <span className="flex flex-wrap items-center gap-2">
-            <OrderStatusBadge status={order.status} />
+            <OrderStatusBadge status={order.status} method={order.delivery_method} />
+            {order.delivery_method !== 'shipping' && <SoftBadge tone="ok">{DELIVERY_METHOD_LABEL[order.delivery_method]}</SoftBadge>}
             {(order.prep_overdue || order.post_overdue) && (
               <SoftBadge tone="bad">
                 <AlertTriangle className="size-3" /> Atrasado
@@ -659,7 +707,7 @@ export function OrderWorkbenchPage({ base }: { base: string }) {
             )}
           </Panel>
           <Panel title="Histórico de ações">
-            <OrderHistory events={events} />
+            <OrderHistory events={events} method={order.delivery_method} />
           </Panel>
         </div>
 

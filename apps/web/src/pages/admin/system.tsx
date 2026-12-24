@@ -25,6 +25,8 @@ const TEMPLATE_LABEL: Record<string, string> = {
   payment_confirmed: 'Pagamento confirmado',
   order_cancelled_unpaid: 'Cancelamento por inadimplência',
   order_posted: 'Postagem e rastreamento',
+  order_ready_pickup: 'Pronto para retirada',
+  order_out_for_delivery: 'Saiu para entrega',
 };
 
 type EmailRow = { id: string; template: string; to_email: string; subject: string | null; status: string; attempts: number; last_error: string | null; sent_at: string | null; created_at: string };
@@ -300,6 +302,13 @@ const SETTING_GROUPS: { title: string; keys: { key: string; label: string; type?
       { key: 'review.limit_cents', label: 'Análise da produção acima de (centavos)', type: 'number', hint: 'Pedidos acima deste valor só seguem depois de liberados pela equipe.' },
       { key: 'review.text', label: 'Aviso de análise mostrado ao cliente', type: 'textarea' },
       { key: 'rules.text_version', label: 'Versão das regras do envio', hint: 'Registrada em cada aceite das regras.' },
+    ],
+  },
+  {
+    title: 'Retirada em Foz do Iguaçu',
+    keys: [
+      { key: 'pickup.address', label: 'Endereço para retirada', hint: 'Mostrado ao cliente de Foz que escolhe retirar. Em branco, ele é orientado a combinar pelo WhatsApp.' },
+      { key: 'pickup.hours', label: 'Dias e horários para retirada', hint: 'Ex.: segunda a sexta, das 9h às 18h.' },
     ],
   },
   {

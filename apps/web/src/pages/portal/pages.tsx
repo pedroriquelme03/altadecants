@@ -1,4 +1,4 @@
-import { addressSchema, type AddressInput, formatDate, formatDateTime, formatMoney, formatPhone, STOCK_PAYMENT_LABEL, STOCK_PRODUCTION_LABEL } from '@alta/shared';
+import { addressSchema, type AddressInput, formatDate, formatDateTime, formatMoney, formatPhone, isLocalAddress, STOCK_PAYMENT_LABEL, STOCK_PRODUCTION_LABEL } from '@alta/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Bell, BookOpen, Boxes, CreditCard, ExternalLink, Package, Truck, User } from 'lucide-react';
@@ -13,6 +13,8 @@ import { type PanelNavItem, PanelLayout, WhatsappButton } from '@/components/lay
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { type ChargeRow, useOrderDetail, useOrderInvalidate, useOrders } from '@/features/orders/api';
 import { AddressPanel, FreightBreakdown, OrderHistory, OrderItemsTable, OrderTimeline } from '@/features/orders/parts';
 import { ChooseFreightOption, REJECT_REASON_LABEL, RejectFreightButton, useFreightOptions, useFreightRejections } from '@/features/orders/freight-options';
@@ -296,6 +298,7 @@ export function RequestShipmentPage() {
               <li>Você envia os dados do destinatário.</li>
               <li>A equipe calcula o frete na SuperFrete e você aprova peso e valor.</li>
               <li>Depois do pagamento, a caixa segue para os Correios e você recebe o rastreio.</li>
+              <li>Endereço em Foz do Iguaçu? A entrega é grátis, ou você retira no local.</li>
             </ol>
           </Panel>
           <Panel title="Resumo">
@@ -408,7 +411,7 @@ export function MyOrdersPage() {
                   </span>
                   <span className="flex items-center gap-3">
                     {order.status === 'awaiting_payment' && <span className="tabular text-sm text-warning">{formatMoney(order.customer_share_cents)}</span>}
-                    <OrderStatusBadge status={order.status} />
+                    <OrderStatusBadge status={order.status} method={order.delivery_method} />
                   </span>
                 </Link>
               </li>
@@ -482,6 +485,63 @@ function shipmentStatusLabel(production: string | undefined, payment: string | u
   return payment && payment !== 'paid' ? `${label}, pagamento pendente` : label;
 }
 
+type LocalMethod = 'local_delivery' | 'pickup';
+
+function usePickupInfo() {
+  const settings = useSettings();
+  const address = settings.text('pickup.address');
+  const hours = settings.text('pickup.hours');
+  return address ? `${address}. ${hours ? `Horários: ${hours}` : 'Combine o horário com o Setor de Envios pelo WhatsApp.'}` : 'Combine o endereço e o horário com o Setor de Envios pelo WhatsApp.';
+}
+
+/** Endereço em Foz do Iguaçu: as duas formas são grátis, e quem escolhe é o cliente. */
+function LocalMethodChoice({ value, onChange }: { value: LocalMethod | ''; onChange: (value: LocalMethod) => void }) {
+  const pickupInfo = usePickupInfo();
+  const options: { value: LocalMethod; title: string; text: string }[] = [
+    { value: 'local_delivery', title: 'Receber em casa', text: 'A equipe entrega no endereço informado.' },
+    { value: 'pickup', title: 'Retirar no local', text: pickupInfo },
+  ];
+  return (
+    <RadioGroup value={value} onValueChange={(v) => onChange(v as LocalMethod)} className="sm:grid-cols-2" aria-label="Como você quer receber">
+      {options.map((option) => (
+        <Label key={option.value} className="flex cursor-pointer items-start gap-3 border p-4 font-normal has-data-[state=checked]:border-primary">
+          <RadioGroupItem value={option.value} className="mt-0.5" />
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium">{option.title}</span>
+              <span className="text-primary">Grátis</span>
+            </span>
+            <span className="mt-1 block text-sm leading-normal text-muted-foreground">{option.text}</span>
+          </span>
+        </Label>
+      ))}
+    </RadioGroup>
+  );
+}
+
+/** Troca da forma de entrega antes de a equipe terminar o pedido. */
+function ChangeLocalMethod({ order, pending, onChoose }: { order: OrderRow; pending: boolean; onChoose: (value: LocalMethod) => void }) {
+  const current = order.delivery_method === 'shipping' ? '' : order.delivery_method;
+  const [open, setOpen] = useState(!current);
+  const [value, setValue] = useState<LocalMethod | ''>(current);
+  if (!open) {
+    return (
+      <Button variant="link" className="mt-2 h-auto px-0" onClick={() => setOpen(true)}>
+        Trocar a forma de entrega
+      </Button>
+    );
+  }
+  return (
+    <div className="mt-4 space-y-3 border-t pt-4">
+      <p className="text-sm">{current ? 'Escolha como você quer receber.' : 'Seu endereço é em Foz do Iguaçu: você não precisa pagar frete. Escolha como quer receber.'}</p>
+      <LocalMethodChoice value={value} onChange={setValue} />
+      <SubmitButton pending={pending} disabled={!value || value === current} onClick={() => value && onChoose(value)}>
+        Confirmar forma de entrega
+      </SubmitButton>
+    </div>
+  );
+}
+
 function CustomerShipmentSteps({ order, items, onDone }: { order: OrderRow; items: OrderItem[]; onDone: () => Promise<unknown> }) {
   const settings = useSettings();
   const [pending, setPending] = useState(false);
@@ -517,6 +577,9 @@ function CustomerShipmentSteps({ order, items, onDone }: { order: OrderRow; item
       state: order.address_snapshot?.state ?? '',
     },
   });
+
+  const [method, setMethod] = useState<LocalMethod | ''>('');
+  const local = isLocalAddress({ city: form.watch('city'), state: form.watch('state') });
 
   const legacy = order.status !== 'requested' && !order.items_presented_at && !order.shipping_data_confirmed_at;
   const approvingFreight = order.status === 'awaiting_quote' && order.freight_total_cents !== null && !order.freight_approved_at;
@@ -593,16 +656,41 @@ function CustomerShipmentSteps({ order, items, onDone }: { order: OrderRow; item
       <FormProvider {...form}>
         <form
           className="space-y-4"
-          onSubmit={form.handleSubmit((values) => run(() => rpc('confirm_shipping_data', { p_order: order.id, p_address: addressSchema.parse(values) }), 'Dados enviados.'))}
+          onSubmit={form.handleSubmit((values) => {
+            const isLocal = isLocalAddress(values);
+            if (isLocal && !method) {
+              setError('Escolha entre receber em casa e retirar no local.');
+              return;
+            }
+            return run(() => rpc('confirm_shipping_data', { p_order: order.id, p_address: addressSchema.parse(values), p_delivery_method: isLocal ? method : 'shipping' }), 'Dados enviados.');
+          })}
           noValidate
         >
-          <p className="text-sm text-muted-foreground">Estes são os dados usados para calcular o frete e emitir a etiqueta.</p>
+          <p className="text-sm text-muted-foreground">Confira o endereço. Ele é usado para calcular o frete e emitir a etiqueta. Em Foz do Iguaçu, a entrega é grátis.</p>
           <AddressFields prefix="" withRecipient />
+          {local && (
+            <div>
+              <p className="mb-2 font-medium">Como você quer receber?</p>
+              <LocalMethodChoice
+                value={method}
+                onChange={(value) => {
+                  setMethod(value);
+                  setError(null);
+                }}
+              />
+            </div>
+          )}
           <SubmitButton type="submit" pending={pending || form.formState.isSubmitting}>
             Enviar dados do envio
           </SubmitButton>
         </form>
       </FormProvider>
+    );
+  } else if (order.delivery_method !== 'shipping') {
+    body = (
+      <p className="text-sm text-muted-foreground">
+        {order.delivery_method === 'pickup' ? 'Você vai retirar no local, sem custo. Avisaremos quando o pedido estiver pronto.' : 'A entrega no seu endereço é grátis. Avisaremos quando o pedido sair.'}
+      </p>
     );
   } else if (order.status === 'awaiting_quote' && rejections.data?.[0]) {
     const last = rejections.data[0];
@@ -616,10 +704,22 @@ function CustomerShipmentSteps({ order, items, onDone }: { order: OrderRow; item
   }
 
   if (!body) return null;
+  const canChoose = order.shipping_data_confirmed_at !== null && !order.address_hold && !order.freight_approved_at && isLocalAddress(order.address_snapshot);
   return (
     <Panel title="Etapa do envio" className="mb-6">
       {body}
+      {canChoose && <ChangeLocalMethod key={order.delivery_method} order={order} pending={pending} onChoose={(value) => run(() => rpc('choose_delivery_method', { p_order: order.id, p_method: value }), 'Forma de entrega atualizada.')} />}
       {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
+    </Panel>
+  );
+}
+
+function PickupPanel({ ready }: { ready: boolean }) {
+  const info = usePickupInfo();
+  return (
+    <Panel title="Retirada no local">
+      <p className="text-sm">{ready ? 'Seu pedido está pronto. Pode vir buscar.' : 'Aguarde o aviso de que o pedido está pronto.'}</p>
+      <p className="mt-2 text-sm text-muted-foreground">{info}</p>
     </Panel>
   );
 }
@@ -667,7 +767,7 @@ export function OrderDetailPage() {
       <PageHeader
         eyebrow="Pedido"
         title={order.number}
-        description={<OrderStatusBadge status={order.status} />}
+        description={<OrderStatusBadge status={order.status} method={order.delivery_method} />}
         actions={
           <>
             <WhatsappButton href={whatsapp} label="Falar sobre este pedido" />
@@ -709,6 +809,8 @@ export function OrderDetailPage() {
             <PaymentCard orderId={order.id} charges={charges} status={order.status} />
           </Panel>
 
+          {order.delivery_method === 'pickup' && ['picking', 'label_issued'].includes(order.status) && <PickupPanel ready={order.status === 'label_issued'} />}
+
           {order.tracking_code && (
             <Panel title="Rastreamento">
               <p className="tabular text-lg text-gold-light">{order.tracking_code}</p>
@@ -734,7 +836,7 @@ export function OrderDetailPage() {
 
           <AddressPanel order={order} />
           <Panel title="Histórico">
-            <OrderHistory events={events} />
+            <OrderHistory events={events} method={order.delivery_method} />
           </Panel>
         </div>
         <aside>

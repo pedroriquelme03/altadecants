@@ -1,4 +1,4 @@
-import type { OrderStatus } from '@alta/shared';
+import type { DeliveryMethod, OrderStatus } from '@alta/shared';
 
 export type Role = 'admin' | 'operator' | 'customer';
 
@@ -95,6 +95,7 @@ export interface OrderRow {
   items_confirmed_at: string | null;
   rules_accepted_at: string | null;
   shipping_data_confirmed_at: string | null;
+  delivery_method: DeliveryMethod;
   freight_approved_at: string | null;
   customer_name: string;
   customer_email: string | null;

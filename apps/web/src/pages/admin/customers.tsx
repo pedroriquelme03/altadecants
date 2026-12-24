@@ -435,7 +435,7 @@ export function CustomerDetailPage() {
                       {order.number}
                     </Link>
                     <span className="tabular text-xs text-muted-foreground">{formatDate(order.requested_at)}</span>
-                    <OrderStatusBadge status={order.status} />
+                    <OrderStatusBadge status={order.status} method={order.delivery_method} />
                   </li>
                 ))}
               </ul>

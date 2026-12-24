@@ -1,4 +1,4 @@
-import { CUSTOMER_STATUS_LABEL, ORDER_STATUS_LABEL, type OrderStatus } from '@alta/shared';
+import { CUSTOMER_STATUS_LABEL, type DeliveryMethod, type OrderStatus, orderStatusLabel } from '@alta/shared';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { AlertTriangle, Inbox, Loader2 } from 'lucide-react';
 import { type ComponentProps, type ReactNode, useState } from 'react';
@@ -96,10 +96,10 @@ const ORDER_TONE: Record<OrderStatus, string> = {
   cancelled: 'border-destructive/50 text-destructive',
 };
 
-export function OrderStatusBadge({ status }: { status: OrderStatus }) {
+export function OrderStatusBadge({ status, method }: { status: OrderStatus; method?: DeliveryMethod }) {
   return (
     <Badge variant="outline" className={cn('rounded-sm font-normal whitespace-nowrap', ORDER_TONE[status])}>
-      {ORDER_STATUS_LABEL[status]}
+      {orderStatusLabel(status, method)}
     </Badge>
   );
 }
